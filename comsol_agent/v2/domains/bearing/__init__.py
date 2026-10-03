@@ -13,6 +13,12 @@ from .auditors import (
 from .builder import CylindricalRollerBearingBuilder
 from .continuation import ContinuationProfile
 from .extensions import bearing_extensions
+from .geometry_contract import (
+    CageAxialLayout,
+    GeometryRequirementAssessment,
+    GeometryRequirementIssue,
+    assess_cage_axial_layout,
+)
 from .intake import (
     BearingIntakeResult,
     BearingNaturalLanguageIntake,
@@ -61,12 +67,15 @@ __all__ = [
     "BearingWorkflowResult",
     "BearingWorkflowTool",
     "CapabilityPin",
+    "CageAxialLayout",
     "ChangeClass",
     "ChangeRoute",
     "CylindricalRollerBearingBuilder",
     "ContinuationProfile",
     "DynamicLoadContinuation",
     "EngineeringStressPolicy",
+    "GeometryRequirementAssessment",
+    "GeometryRequirementIssue",
     "IntakeStatus",
     "LoadDirection",
     "ParameterOverridePath",
@@ -75,6 +84,7 @@ __all__ = [
     "ValueOrigin",
     "WORKFLOW_CAPABILITY",
     "apply_solver_relative_tolerance",
+    "assess_cage_axial_layout",
     "bearing_extensions",
     "classify_changes",
     "evaluate_target_results",

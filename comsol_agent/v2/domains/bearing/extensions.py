@@ -21,7 +21,8 @@ from .auditors import (
     BearingSelectionAuditor,
 )
 from .builder import CylindricalRollerBearingBuilder
-from .models import BearingSpec
+from .contact_strategy import BearingContactNonconvergenceStrategy
+from .models import BUILDER_VERSION, BearingSpec
 from .paths import DynamicLoadContinuation, ParameterOverridePath
 from .skill import BearingSkill
 
@@ -36,12 +37,14 @@ def _manifest(
     *,
     comsol: str = "none",
     requires: list[dict[str, str]] | None = None,
+    solver_strategy_contract: dict[str, Any] | None = None,
+    version: str = "1.0.0",
 ) -> ExtensionManifest:
     return ExtensionManifest(
         api_version=API_VERSION,
         kind=kind,
         id=extension_id,
-        version="1.0.0",
+        version=version,
         enabled=True,
         entrypoint=ENTRYPOINT,
         description=description,
@@ -61,6 +64,7 @@ def _manifest(
             "topology": "cylindrical_roller",
             "provenance": "M7 deterministic migration of reviewed V1 assets",
         },
+        solver_strategy_contract=solver_strategy_contract,
         tests=["tests/test_v2_bearing_domain.py"],
     )
 
@@ -127,7 +131,7 @@ class BearingExtension:
         return self.service.execute_model(handle, specification)
 
 
-def bearing_extensions() -> list[BearingExtension]:
+def bearing_extensions() -> list[Any]:
     builder = BearingExtension(
         _manifest(
             "bearing.cylindrical-roller.builder",
@@ -135,6 +139,7 @@ def bearing_extensions() -> list[BearingExtension]:
             ["bearing.cylindrical-roller.build"],
             "Deterministic A-D builder for supported 3D cylindrical roller bearings.",
             comsol="model_write",
+            version=BUILDER_VERSION,
         ),
         CylindricalRollerBearingBuilder(),
     )
@@ -144,6 +149,7 @@ def bearing_extensions() -> list[BearingExtension]:
             ExtensionKind.AUDITOR,
             ["bearing.geometry.audit"],
             "Cylindrical bearing geometry contract auditor.",
+            version="1.1.0",
         ),
         BearingGeometryAuditor(),
     )
@@ -212,6 +218,85 @@ def bearing_extensions() -> list[BearingExtension]:
         ),
         DynamicLoadContinuation(),
     )
+    contact_nonconvergence_manifest = _manifest(
+        "bearing.contact-nonconvergence",
+        ExtensionKind.SOLVER_STRATEGY,
+        ["repair"],
+        (
+            "Bounded preload, adaptive continuation, and solver fallback for "
+            "bearing contact nonconvergence."
+        ),
+        comsol="solve",
+        requires=[
+            {"kind": "builder", "capability": "bearing.cylindrical-roller.build"},
+            {
+                "kind": "deterministic_path",
+                "capability": "bearing.dynamic-load-continuation",
+            },
+        ],
+        solver_strategy_contract={
+            "error_codes": ["NON_CONVERGENCE"],
+            "preconditions": ["structured_evidence", "compatible_checkpoint"],
+            "solver_scope": {
+                "kind": "solver",
+                "targets": [
+                    "initialization",
+                    "stabilization",
+                    "continuation",
+                    "linear_solver",
+                    "nonlinear_solver",
+                    "contact_penalty",
+                    "damping",
+                    "mesh",
+                ],
+            },
+            "continuation": {
+                "pointwise": True,
+                "shrink_on_failure": True,
+                "checkpoint_each_success": True,
+            },
+            "initialization": {
+                "method": "displacement_controlled_micro_preload",
+                "reaction_driven_force_start": True,
+                "orthogonal_guidance_n_per_m3": {
+                    "value": 1.0e6,
+                    "maximum": 1.0e6,
+                },
+            },
+            "max_attempts": 3,
+            "max_solves": 32,
+            "core_hour_budget": 6.0,
+            "success_criteria": [
+                "target_load_reached",
+                "solve_converged",
+                "selected_acceptance_gate_passed",
+            ],
+            "rollback_checkpoint": "latest_compatible_checkpoint",
+            "required_permissions": ["comsol:solve"],
+            "compatibility": {
+                "agent_api": ">=2.0,<3",
+                "comsol": ["6.x"],
+                "builders": {"bearing.cylindrical-roller.builder": ">=1.0,<2"},
+            },
+            "provenance": "P0 reviewed bearing contact stability strategy",
+        },
+    )
+    contact_nonconvergence_manifest.metadata.update(
+        {
+            "forbidden_mutations": [
+                "target_load",
+                "geometry",
+                "material",
+                "contact_pairs",
+                "result_values",
+                "audit_thresholds",
+            ],
+            "preview_mesh_coarsening_max_factor": 1.25,
+        }
+    )
+    contact_nonconvergence = BearingContactNonconvergenceStrategy(
+        contact_nonconvergence_manifest
+    )
     skill = BearingExtension(
         _manifest(
             "bearing.cylindrical-roller.skill",
@@ -223,6 +308,7 @@ def bearing_extensions() -> list[BearingExtension]:
                 {"kind": "deterministic_path", "capability": "bearing.parameter-override"},
                 {"kind": "deterministic_path", "capability": "bearing.dynamic-load-continuation"},
             ],
+            version="1.1.0",
         ),
         BearingSkill(),
     )
@@ -235,6 +321,7 @@ def bearing_extensions() -> list[BearingExtension]:
         preview,
         override,
         continuation,
+        contact_nonconvergence,
         skill,
     ]
 

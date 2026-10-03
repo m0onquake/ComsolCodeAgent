@@ -90,6 +90,12 @@ class RepairOrchestrator:
         self._solve_attempts_used = self.execution_context.solve_attempts_used
         self._core_hours_used = self.execution_context.core_hours_used
 
+    def account_solver_usage(self, *, solves: int, core_hours: float) -> None:
+        if solves < 0 or core_hours < 0:
+            raise ValueError("solver usage must be non-negative")
+        self._solve_attempts_used += solves
+        self._core_hours_used += core_hours
+
     async def repair(
         self,
         observation: Observation,
@@ -130,6 +136,16 @@ class RepairOrchestrator:
             source_items: list[tuple[RepairKind, object]] = [
                 (kind, extension) for kind, extension in extensions
             ]
+            expanded_items: list[tuple[RepairKind, object]] = []
+            for kind, source in source_items:
+                contract = self._contract(source)
+                repetitions = (
+                    contract.max_attempts
+                    if isinstance(contract, SolverStrategyContract)
+                    else 1
+                )
+                expanded_items.extend((kind, source) for _ in range(repetitions))
+            source_items = expanded_items
             source_items.extend((kind, provider) for kind, provider in providers if provider)
             for kind, source in source_items:
                 token.raise_if_cancelled()
@@ -489,10 +505,18 @@ class RepairOrchestrator:
                 "solver budget exhausted: "
                 f"core_hour_budget={contract.core_hour_budget}"
             )
-        if (
-            diagnosis.compatible_checkpoint is None
-            or diagnosis.compatible_checkpoint != contract.rollback_checkpoint
-        ):
+        extension_id = getattr(getattr(source, "manifest", None), "id", "")
+        extension_attempts = self._extension_attempts.get(
+            (diagnosis.stage, extension_id), 0
+        )
+        if extension_attempts >= contract.max_attempts:
+            return f"solver strategy attempt budget exhausted ({contract.max_attempts})"
+        if diagnosis.compatible_checkpoint is None:
+            return "solver rollback checkpoint is unavailable or incompatible"
+        if contract.rollback_checkpoint not in {
+            diagnosis.compatible_checkpoint,
+            "latest_compatible_checkpoint",
+        }:
             return "solver rollback checkpoint is unavailable or incompatible"
         return None
 
@@ -542,7 +566,7 @@ class RepairOrchestrator:
                 - self._solve_attempts_used,
                 core_hour_budget=contract.core_hour_budget
                 - self._core_hours_used,
-                required_checkpoint=contract.rollback_checkpoint,
+                required_checkpoint=diagnosis.compatible_checkpoint,
                 required_gates=required_gates,
                 success_criteria=contract.success_criteria,
             )

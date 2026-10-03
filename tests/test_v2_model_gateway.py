@@ -360,6 +360,19 @@ async def test_missing_conflicting_and_unsupported_requirements_stop() -> None:
 
 
 @pytest.mark.asyncio
+async def test_impossible_cage_layout_requests_confirmed_parameter_change() -> None:
+    impossible = _full_draft(bearing_width_mm=16.5, roller_length_mm=16)
+    result = await BearingNaturalLanguageIntake(
+        ModelGateway(FakeBackend([impossible]))
+    ).parse(["轴承宽16.5 mm，滚子长16 mm"])
+
+    assert result.status == IntakeStatus.CLARIFICATION
+    assert result.specification is None
+    assert result.errors[0].startswith("CAGE_END_RING_DISCONNECTED")
+    assert "是否确认修改后重新建模" in result.clarification_questions[0]
+
+
+@pytest.mark.asyncio
 async def test_planner_preserves_rag_citation_and_enforces_deterministic_route() -> None:
     current = _verified_spec()
     requested = current.model_copy(update={"target_radial_load_n": 10.0})

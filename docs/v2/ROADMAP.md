@@ -447,6 +447,18 @@ verified memory 的 Definition of Done；它们仍要求 `strict_verified`。
 - 证据、指标、复现命令和未通过项见 [M9_ACCEPTANCE_REPORT.md](M9_ACCEPTANCE_REPORT.md)。M9 不得
   标记 complete，也未发生 verified memory 晋升。
 
+2026-09-05 P0 保持架几何加固：
+
+- `BearingSpec@1.1` 增加保持架—轴承端面和兜孔—滚子轴向间隙，Builder `1.1.0`
+  取消固定 `cage_width=16 mm`，使保持架宽度随轴承宽度变化并保留连续端环；
+- Form Assembly 关闭自动 pair，只保留两个声明的全局滚道接触 pair；Builder 内置 B
+  阶段实体拓扑硬审计，分离保持架、异常域数、自动 pair 或绑定实体的自动接触都会在求解前失败；
+- 不可满足的用户几何返回结构化修改建议并要求确认，Skill 仅负责引导，不获得改模权限；
+- 完整非 COMSOL 套件 440 passed；新 Builder 的真实 COMSOL 6.2 A/B 几何矩阵 4/4 通过，
+  8/10/12/16 滚子保持架均为单连通域，仅有两个声明 pair；证据见
+  [p0-bearing-geometry-builder-20260905.json](evidence/p0-bearing-geometry-builder-20260905.json)。
+- P0 总状态仍为 `in_progress`：小尺寸 +Y 目标步和四方向 C/D 求解回归尚未使用新 Builder 重跑。
+
 ## 3. 状态维护
 
 每个里程碑使用以下状态：`not_started`、`in_progress`、`blocked`、`complete`。完成时记录：

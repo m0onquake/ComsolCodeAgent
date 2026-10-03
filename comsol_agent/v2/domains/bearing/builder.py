@@ -15,6 +15,7 @@ from pydantic import Field
 from comsol_agent.v2.contracts.models import ContractModel
 
 from .continuation import ContinuationPlan, build_continuation
+from .geometry_contract import BuiltGeometryContractError, audit_built_geometry
 from .models import BUILDER_VERSION, BearingSpec, LoadDirection
 from .solver import apply_solver_relative_tolerance
 from .verified_asset import reviewed_asset_code
@@ -96,6 +97,7 @@ def deterministic_model_code(spec: BearingSpec) -> str:
         "cage_inner_radius": f"{spec.cage_inner_radius_mm:.12g}[mm]",
         "cage_outer_radius": f"{spec.cage_outer_radius_mm:.12g}[mm]",
         "cage_pocket_clearance": f"{spec.cage_pocket_clearance_mm:.12g}[mm]",
+        "cage_width": f"{spec.cage_width_mm:.12g}[mm]",
         "radial_load": f"{spec.target_radial_load_n:.15g}[N]",
         "mesh_bulk_size": f"{spec.mesh_bulk_size_mm:.12g}[mm]",
         "mesh_contact_size": f"{spec.mesh_contact_size_mm:.12g}[mm]",
@@ -108,6 +110,43 @@ def deterministic_model_code(spec: BearingSpec) -> str:
             f"model.param().set('{name}', '{value}')",
             label=f"model parameter {name}",
         )
+    code = _replace_or_prepend_parameter(
+        code,
+        r"model\.param\(\)\.set\('cage_pocket_length',\s*'[^']*'\);?",
+        "cage_pocket_length",
+        f"{spec.cage_pocket_length_mm:.12g}[mm]",
+    )
+    code = _replace_exact(
+        code,
+        r"pos_str = \[f'\{cx:\.12g\}\[mm\]', f'\{cy:\.12g\}\[mm\]', '-roller_length/2'\]",
+        "pocket_pos_str = [f'{cx:.12g}[mm]', f'{cy:.12g}[mm]', '-cage_pocket_length/2']\n"
+        "    roller_pos_str = [f'{cx:.12g}[mm]', f'{cy:.12g}[mm]', '-roller_length/2']",
+        label="centered cage pocket and roller positions",
+    )
+    code = _replace_exact(
+        code,
+        r"feature\(pocket_tag\)\.set\('h',\s*'roller_length'\)",
+        "feature(pocket_tag).set('h', 'cage_pocket_length')",
+        label="cage pocket axial length",
+    )
+    code = _replace_exact(
+        code,
+        r"feature\(pocket_tag\)\.set\('pos',\s*pos_str\)",
+        "feature(pocket_tag).set('pos', pocket_pos_str)",
+        label="centered cage pocket position",
+    )
+    code = _replace_exact(
+        code,
+        r"feature\(roller_tag\)\.set\('pos',\s*pos_str\)",
+        "feature(roller_tag).set('pos', roller_pos_str)",
+        label="centered roller position",
+    )
+    code = _replace_exact(
+        code,
+        r"feature\('fin'\)\.set\('createpairs',\s*True\)",
+        "feature('fin').set('createpairs', False)",
+        label="disabled automatic assembly pairs",
+    )
     phase_pattern = r"model\.param\(\)\.set\('roller_angular_offset_deg',\s*'[^']*'\);?"
     code = _replace_or_prepend_parameter(
         code,
@@ -406,6 +445,9 @@ class CylindricalRollerBearingBuilder:
                 "output": output,
             },
         )
+        geometry_audit = audit_built_geometry(handle.mph_model.java, spec)
+        if not geometry_audit.passed:
+            raise BuiltGeometryContractError(geometry_audit)
         solver_bindings = apply_solver_relative_tolerance(
             handle.mph_model.java, spec.solver_relative_tolerance
         )
@@ -416,6 +458,7 @@ class CylindricalRollerBearingBuilder:
             "build_signature": spec.build_signature,
             "topology_signature": spec.topology_signature,
             "roller_count": spec.roller_count,
+            "geometry_hard_audit": geometry_audit.model_dump(mode="json"),
             "llm_calls": 0,
             "solver_relative_tolerance_bindings": list(solver_bindings),
             "stages": [stage.model_dump(mode="json") for stage in build_plan(spec).stages],

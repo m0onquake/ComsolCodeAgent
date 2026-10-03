@@ -15,18 +15,27 @@ from comsol_agent.v2.domains.bearing import (
     LoadDirection,
     bearing_extensions,
 )
+from comsol_agent.v2.domains.bearing.repair_executor import (
+    BearingContactRepairExecutor,
+)
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
+    ExtensionKind,
     ExtensionLoader,
     ExtensionRegistry,
     PermissionPolicy,
     PermissionSet,
     RegistryToolExecutor,
+    ResolutionContext,
 )
 from comsol_agent.v2.kernel import AgentKernel
 from comsol_agent.v2.model_gateway import FakeBackend as FakeModelBackend
 from comsol_agent.v2.model_gateway import ModelGateway
-from comsol_agent.v2.repair import ObservationRepairRouter, RepairStatus
+from comsol_agent.v2.repair import (
+    ObservationRepairRouter,
+    RepairExecutionContext,
+    RepairStatus,
+)
 from comsol_agent.v2.runtime.comsol import (
     ArtifactStore,
     BackendCapabilities,
@@ -48,6 +57,7 @@ class WorkflowBackend:
         self.spec = _SPEC
         self.outer_contact_scale = 1.0
         self.solve_error: Exception | None = None
+        self.solve_failures_remaining = 0
 
     async def start(self) -> None:
         self.calls.append(("start", None))
@@ -96,6 +106,14 @@ class WorkflowBackend:
             self.spec = BearingSpec.model_validate(specification)
         elif capability == "bearing.parameter-override":
             self.spec = BearingSpec.model_validate(specification["requested"])
+        elif extension_kind == "solver_strategy":
+            attempt = int(specification["attempt"])
+            return {
+                "attempt": attempt,
+                "initialization_solve_count": 1 if attempt == 1 else 0,
+                "adaptive_start_n": self.spec.target_radial_load_n * 0.01,
+                "refinement": max(0, attempt - 1),
+            }
         return {"capability": capability, "pinned": True}
 
     async def build(self, model_name: str) -> dict[str, Any]:
@@ -109,6 +127,9 @@ class WorkflowBackend:
 
     async def solve(self, model_name: str) -> dict[str, Any]:
         self.calls.append(("solve", model_name))
+        if self.solve_failures_remaining:
+            self.solve_failures_remaining -= 1
+            raise RuntimeError("nonlinear solver did not converge")
         if self.solve_error is not None:
             raise self.solve_error
         return {"converged": True}
@@ -405,6 +426,121 @@ async def test_nonconvergence_remains_typed_and_retryable_through_registry(
     assert observation.error_class == "solve_or_convergence_error"
     assert observation.retryable is True
     assert observation.data["failure"]["code"] == "NON_CONVERGENCE"
+
+
+@pytest.mark.asyncio
+async def test_registered_contact_strategy_recovers_once_and_revalidates(
+    tmp_path: Path,
+) -> None:
+    backend, snapshot = await _setup(tmp_path)
+    backend.solve_failures_remaining = 1
+    workflow = snapshot.resolve(
+        ExtensionKind.FUNCTION,
+        "bearing.workflow.execute",
+        ResolutionContext(domain="bearing"),
+    )[0]
+    workflow.failure_router = ObservationRepairRouter(
+        snapshot,
+        execution_context=RepairExecutionContext(
+            agent_version=snapshot.agent_version,
+            comsol_version=snapshot.comsol_version,
+            builder_versions={"bearing.cylindrical-roller.builder": "1.0.0"},
+            mandatory_gates=frozenset({"engineering_stress_preview"}),
+        ),
+        executor=BearingContactRepairExecutor(workflow.runtime, cores=4),
+    )
+    try:
+        goal = GoalSpec(
+            objective="recover preview contact solve",
+            constraints={
+                "model_id": "bearing-preview-repair",
+                "acceptance_mode": "engineering_preview",
+            },
+        )
+        planned = await _plan(snapshot, goal, None, _SPEC)
+        manifest = await AgentKernel(RegistryToolExecutor(snapshot)).run(
+            goal, planned.plan
+        )
+    finally:
+        await snapshot.close()
+
+    observation = manifest.action_records[0].observation
+    assert manifest.status == RunStatus.COMPLETED
+    assert observation.data["accepted"] is True
+    repair = observation.data["repair"]
+    assert repair["diagnosis"]["error_code"] == "NON_CONVERGENCE"
+    assert repair["result"]["status"] == "completed"
+    assert len(repair["result"]["attempts"]) == 1
+    assert repair["result"]["attempts"][0]["candidate"]["extension_id"] == (
+        "bearing.contact-nonconvergence"
+    )
+    assert repair["verification"]["data"]["gates"][
+        "selected_acceptance_gate"
+    ] is True
+    assert any(
+        call[0] == "registered" and call[1][2] == "solver_strategy"
+        for call in backend.calls
+    )
+
+
+@pytest.mark.asyncio
+async def test_contact_strategy_is_bounded_to_three_attempts_with_rollback(
+    tmp_path: Path,
+) -> None:
+    backend, snapshot = await _setup(tmp_path)
+    backend.solve_failures_remaining = 3
+    workflow = snapshot.resolve(
+        ExtensionKind.FUNCTION,
+        "bearing.workflow.execute",
+        ResolutionContext(domain="bearing"),
+    )[0]
+    workflow.failure_router = ObservationRepairRouter(
+        snapshot,
+        execution_context=RepairExecutionContext(
+            agent_version=snapshot.agent_version,
+            comsol_version=snapshot.comsol_version,
+            builder_versions={"bearing.cylindrical-roller.builder": "1.0.0"},
+            mandatory_gates=frozenset({"engineering_stress_preview"}),
+        ),
+        executor=BearingContactRepairExecutor(workflow.runtime, cores=4),
+    )
+    try:
+        goal = GoalSpec(
+            objective="exercise bounded contact recovery",
+            constraints={
+                "model_id": "bearing-preview-three-repairs",
+                "acceptance_mode": "engineering_preview",
+            },
+        )
+        planned = await _plan(snapshot, goal, None, _SPEC)
+        manifest = await AgentKernel(RegistryToolExecutor(snapshot)).run(
+            goal, planned.plan
+        )
+    finally:
+        await snapshot.close()
+
+    observation = manifest.action_records[0].observation
+    attempts = observation.data["repair"]["result"]["attempts"]
+    assert manifest.status == RunStatus.COMPLETED
+    assert len(attempts) == 3
+    assert [item["candidate"]["payload"]["attempt"] for item in attempts] == [
+        1,
+        2,
+        3,
+    ]
+    assert [item["rolled_back"] for item in attempts] == [True, True, False]
+    assert attempts[-1]["success"] is True
+    assert attempts[-1]["candidate"]["payload"]["mesh_coarsening_factor"] == 1.25
+    for attempt in attempts:
+        payload = attempt["candidate"]["payload"]
+        assert set(payload["forbidden_mutations"]) == {
+            "target_load",
+            "geometry",
+            "material",
+            "contact_pairs",
+            "result_values",
+            "audit_thresholds",
+        }
 
 
 @pytest.mark.asyncio

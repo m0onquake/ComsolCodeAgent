@@ -102,10 +102,34 @@ class DynamicLoadContinuation:
                 "profile", ContinuationProfile.STRICT_VERIFIED
             ),
         )
+        refinement = int(specification.get("refinement", 0))
+        adaptive_start_n = specification.get("adaptive_start_n")
+        if refinement or adaptive_start_n is not None:
+            continuation = build_continuation(
+                spec,
+                last_converged_n=specification.get("last_converged_n"),
+                profile=specification.get(
+                    "profile", ContinuationProfile.STRICT_VERIFIED
+                ),
+                refinement=refinement,
+                adaptive_start_n=adaptive_start_n,
+            )
+        point_n = specification.get("point_n")
+        if point_n is None:
+            return {
+                **continuation.model_dump(mode="json"),
+                "execution_mode": "pointwise",
+                "load_points_n": list(continuation.load_points_n),
+                "point_timeout_seconds": float(
+                    specification.get("point_timeout_seconds", 900.0)
+                ),
+                "checkpoint_each_success": True,
+            }
+        point_n = float(point_n)
+        if point_n not in continuation.load_points_n:
+            raise ValueError("point_n is not declared by the continuation plan")
         stat = handle.mph_model.java.study("std1").feature("stat")
-        values = " ".join(
-            f"{value:.15g}" for chunk in continuation.chunks for value in chunk.values_n
-        )
+        values = f"{point_n:.15g}"
         stat.set("useparam", "on")
         stat.set("pname", ["radial_load"])
         stat.set("plistarr", [values])
@@ -120,6 +144,7 @@ class DynamicLoadContinuation:
         handle.is_modified = True
         return {
             **continuation.model_dump(mode="json"),
+            "configured_point_n": point_n,
             "solver_relative_tolerance_bindings": list(bindings),
         }
 
@@ -137,6 +162,8 @@ def _parameter_source_field(parameter: str) -> str:
         "cage_inner_radius": "cage_inner_radius_mm",
         "cage_outer_radius": "cage_outer_radius_mm",
         "cage_pocket_clearance": "cage_pocket_clearance_mm",
+        "cage_width": "cage_to_ring_axial_clearance_mm",
+        "cage_pocket_length": "cage_pocket_axial_clearance_mm",
         "radial_clearance": "radial_clearance_mm",
         "roller_angular_offset_deg": "roller_phase_deg",
         "radial_load": "target_radial_load_n",

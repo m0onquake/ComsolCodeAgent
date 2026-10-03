@@ -179,7 +179,8 @@ class SolverStrategyContract(ContractModel):
     solver_scope: AffectedScope
     continuation: dict[str, Any] = Field(default_factory=dict)
     initialization: dict[str, Any] = Field(default_factory=dict)
-    max_solves: int = Field(ge=1, le=3)
+    max_attempts: int = Field(default=1, ge=1, le=3)
+    max_solves: int = Field(ge=1, le=64)
     core_hour_budget: float = Field(gt=0)
     success_criteria: tuple[str, ...] = Field(min_length=1)
     rollback_checkpoint: str = Field(min_length=1)

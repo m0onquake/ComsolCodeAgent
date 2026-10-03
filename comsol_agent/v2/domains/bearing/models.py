@@ -12,8 +12,10 @@ from pydantic import Field, computed_field, model_validator
 
 from comsol_agent.v2.contracts.models import ContractModel
 
-BEARING_SCHEMA_VERSION = "1.0"
-BUILDER_VERSION = "1.0.0"
+from .geometry_contract import assess_cage_axial_layout
+
+BEARING_SCHEMA_VERSION = "1.1"
+BUILDER_VERSION = "1.1.0"
 
 
 class LoadDirection(StrEnum):
@@ -45,7 +47,7 @@ class BearingSpec(ContractModel):
     """Supported V2 cylindrical-roller specification in explicit engineering units."""
 
     domain: str = Field(default="bearing", pattern="^bearing$")
-    schema_version: str = Field(default=BEARING_SCHEMA_VERSION, pattern="^1\\.0$")
+    schema_version: str = Field(default=BEARING_SCHEMA_VERSION, pattern="^1\\.1$")
     family: str = Field(default="cylindrical_roller", pattern="^cylindrical_roller$")
     model_dimension: int = Field(default=3, ge=3, le=3)
     roller_count: int = Field(default=12, ge=3, le=24)
@@ -60,6 +62,8 @@ class BearingSpec(ContractModel):
     cage_inner_radius_mm: float = Field(default=27.2, gt=0, le=150)
     cage_outer_radius_mm: float = Field(default=34.8, gt=0, le=150)
     cage_pocket_clearance_mm: float = Field(default=0.2, ge=0, le=5)
+    cage_to_ring_axial_clearance_mm: float = Field(default=0.25, ge=0, le=10)
+    cage_pocket_axial_clearance_mm: float = Field(default=0.2, gt=0, le=10)
     radial_clearance_mm: float = Field(default=0.0, ge=0, le=5)
     roller_phase_deg: float = Field(default=0.0, ge=-360, le=360)
     load_direction: LoadDirection = LoadDirection.POSITIVE_X
@@ -68,6 +72,20 @@ class BearingSpec(ContractModel):
     mesh_contact_size_mm: float = Field(default=2.4, gt=0, le=10)
     solver_relative_tolerance: float = Field(default=1e-3, gt=0, le=0.1)
     provenance: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_schema_1_0(cls, value: Any) -> Any:
+        if not isinstance(value, dict) or value.get("schema_version") != "1.0":
+            return value
+        migrated = dict(value)
+        migrated["schema_version"] = BEARING_SCHEMA_VERSION
+        provenance = dict(migrated.get("provenance") or {})
+        provenance["schema_migration"] = (
+            "1.0->1.1:bearing.cage-axial-layout@1.0.0 defaults"
+        )
+        migrated["provenance"] = provenance
+        return migrated
 
     @model_validator(mode="after")
     def validate_geometry(self) -> BearingSpec:
@@ -98,6 +116,17 @@ class BearingSpec(ContractModel):
         pocket_diameter = self.roller_diameter_mm + 2 * self.cage_pocket_clearance_mm
         if spacing <= pocket_diameter:
             errors.append("rollers or cage pockets overlap circumferentially")
+        axial = assess_cage_axial_layout(
+            bearing_width_mm=self.bearing_width_mm,
+            roller_length_mm=self.roller_length_mm,
+            cage_to_ring_axial_clearance_mm=self.cage_to_ring_axial_clearance_mm,
+            cage_pocket_axial_clearance_mm=self.cage_pocket_axial_clearance_mm,
+        )
+        errors.extend(
+            f"{issue.code}: {issue.message}; suggested changes: "
+            + "; ".join(issue.suggested_changes)
+            for issue in axial.issues
+        )
         if self.mesh_contact_size_mm > self.mesh_bulk_size_mm:
             errors.append("contact mesh size cannot exceed bulk mesh size")
         if errors:
@@ -123,6 +152,14 @@ class BearingSpec(ContractModel):
         payload = self.model_dump(mode="json", exclude={"provenance", "build_signature"})
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
+    @property
+    def cage_width_mm(self) -> float:
+        return self.bearing_width_mm - 2 * self.cage_to_ring_axial_clearance_mm
+
+    @property
+    def cage_pocket_length_mm(self) -> float:
+        return self.roller_length_mm + 2 * self.cage_pocket_axial_clearance_mm
+
     def comsol_parameters(self) -> dict[str, str]:
         axis = (
             "x"
@@ -144,6 +181,8 @@ class BearingSpec(ContractModel):
             "cage_inner_radius": f"{self.cage_inner_radius_mm:.12g}[mm]",
             "cage_outer_radius": f"{self.cage_outer_radius_mm:.12g}[mm]",
             "cage_pocket_clearance": f"{self.cage_pocket_clearance_mm:.12g}[mm]",
+            "cage_width": f"{self.cage_width_mm:.12g}[mm]",
+            "cage_pocket_length": f"{self.cage_pocket_length_mm:.12g}[mm]",
             "radial_clearance": f"{self.radial_clearance_mm:.12g}[mm]",
             "roller_angular_offset_deg": f"{self.roller_phase_deg:.12g}[deg]",
             "radial_load": f"{self.target_radial_load_n:.15g}[N]",
@@ -185,6 +224,8 @@ _GEOMETRY_FIELDS = frozenset(
         "cage_inner_radius_mm",
         "cage_outer_radius_mm",
         "cage_pocket_clearance_mm",
+        "cage_to_ring_axial_clearance_mm",
+        "cage_pocket_axial_clearance_mm",
         "radial_clearance_mm",
     }
 )

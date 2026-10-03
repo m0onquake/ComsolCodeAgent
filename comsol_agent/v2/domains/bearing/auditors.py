@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 
 from comsol_agent.v2.contracts.models import ContractModel
 
+from .geometry_contract import MINIMUM_CAGE_END_RING_MM, assess_cage_axial_layout
 from .models import BearingSpec, LoadDirection
 
 
@@ -66,6 +67,12 @@ class BearingGeometryAuditor:
         spacing = 2 * spec.pitch_radius_mm * math.sin(math.pi / spec.roller_count)
         pocket = spec.roller_diameter_mm + 2 * spec.cage_pocket_clearance_mm
         contact_offset = spec.roller_diameter_mm / 2 + spec.radial_clearance_mm / 2
+        axial = assess_cage_axial_layout(
+            bearing_width_mm=spec.bearing_width_mm,
+            roller_length_mm=spec.roller_length_mm,
+            cage_to_ring_axial_clearance_mm=spec.cage_to_ring_axial_clearance_mm,
+            cage_pocket_axial_clearance_mm=spec.cage_pocket_axial_clearance_mm,
+        )
         result = _report(
             "bearing_geometry",
             [
@@ -97,6 +104,24 @@ class BearingGeometryAuditor:
                     < spec.inner_race_outer_radius_mm
                     < spec.outer_race_inner_radius_mm
                     < spec.outer_diameter_mm / 2,
+                ),
+                AuditCheck(
+                    name="cage_within_bearing_envelope",
+                    passed=0 < axial.layout.cage_width_mm <= spec.bearing_width_mm,
+                    actual=axial.layout.cage_width_mm,
+                    expected=f"(0, {spec.bearing_width_mm}] mm",
+                ),
+                AuditCheck(
+                    name="cage_pocket_longer_than_roller",
+                    passed=axial.layout.pocket_length_mm > spec.roller_length_mm,
+                    actual=axial.layout.pocket_length_mm,
+                    expected=f"> {spec.roller_length_mm} mm",
+                ),
+                AuditCheck(
+                    name="cage_end_ring_connected",
+                    passed=axial.layout.end_ring_width_mm >= MINIMUM_CAGE_END_RING_MM,
+                    actual=axial.layout.end_ring_width_mm,
+                    expected=f">= {MINIMUM_CAGE_END_RING_MM} mm",
                 ),
             ],
         )

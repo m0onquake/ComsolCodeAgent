@@ -23,6 +23,9 @@ from comsol_agent.v2.domains.bearing import (
     ReviewedStrictAuditCollector,
     bearing_extensions,
 )
+from comsol_agent.v2.domains.bearing.repair_executor import (
+    BearingContactRepairExecutor,
+)
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
     ExtensionLoader,
@@ -272,6 +275,16 @@ class BearingV2Driver:
                         agent_version=snapshot.agent_version,
                         comsol_version=snapshot.comsol_version,
                         mandatory_gates=frozenset(goal.acceptance),
+                        builder_versions={
+                            "bearing.cylindrical-roller.builder": snapshot.versions[
+                                "bearing.cylindrical-roller.builder"
+                            ]
+                        },
+                    ),
+                    executor=(
+                        BearingContactRepairExecutor(runtime, cores=self.cores)
+                        if runtime is not None
+                        else None
                     ),
                 )
                 planner = await BearingPlanner(gateway).plan(

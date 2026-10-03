@@ -1,0 +1,46 @@
+api_version: comsol-agent/v2alpha1
+kind: solver_strategy
+id: bearing.contact-nonconvergence
+version: 1.0.0
+enabled: true
+entrypoint: comsol_agent.v2.domains.bearing.contact_strategy:contact_nonconvergence_extension
+description: Bounded preload, adaptive continuation, and solver fallback for bearing contact nonconvergence.
+capabilities: [repair]
+compatibility: {agent_api: ">=2.0,<3", comsol: ["6.x"]}
+permissions: {filesystem: none, shell: none, comsol: solve, network: none}
+priority: 100
+quality: 1.0
+requires_capabilities:
+  - {kind: builder, capability: bearing.cylindrical-roller.build}
+  - {kind: deterministic_path, capability: bearing.dynamic-load-continuation}
+solver_strategy_contract:
+  error_codes: [NON_CONVERGENCE]
+  preconditions: [structured_evidence, compatible_checkpoint]
+  solver_scope:
+    kind: solver
+    targets: [initialization, stabilization, continuation, linear_solver, nonlinear_solver, contact_penalty, damping, mesh]
+  continuation:
+    pointwise: true
+    shrink_on_failure: true
+    checkpoint_each_success: true
+  initialization:
+    method: displacement_controlled_micro_preload
+    reaction_driven_force_start: true
+    orthogonal_guidance_n_per_m3: {value: 1.0e6, maximum: 1.0e6}
+  max_attempts: 3
+  max_solves: 32
+  core_hour_budget: 6.0
+  success_criteria: [target_load_reached, solve_converged, selected_acceptance_gate_passed]
+  rollback_checkpoint: latest_compatible_checkpoint
+  required_permissions: [comsol:solve]
+  compatibility:
+    agent_api: ">=2.0,<3"
+    comsol: ["6.x"]
+    builders: {bearing.cylindrical-roller.builder: ">=1.0,<2"}
+  provenance: P0 reviewed bearing contact stability strategy
+metadata:
+  domain: bearing
+  topology: cylindrical_roller
+  forbidden_mutations: [target_load, geometry, material, contact_pairs, result_values, audit_thresholds]
+  preview_mesh_coarsening_max_factor: 1.25
+tests: [tests/test_v2_bearing_domain.py, tests/test_v2_plan_execution.py]

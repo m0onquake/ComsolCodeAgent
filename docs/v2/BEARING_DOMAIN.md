@@ -3,10 +3,10 @@
 ## 1. 边界与支持范围
 
 M7 在 `comsol_agent/v2/domains/bearing/` 提供圆柱滚子轴承领域插件。Kernel、Runtime 和 Repair
-包不导入该插件；能力由 9 个 manifest 经 Registry 动态发现、校验、启停和固定快照。
+包不导入该插件；能力由 10 个 manifest 经 Registry 动态发现、校验、启停和固定快照。
 
 当前类型化范围是 3D 单列圆柱滚子轴承、Boolean 兜孔保持架、内外两组全局滚道接触、内孔径向
-载荷和外圈支承。`BearingSpec` 显式保存尺寸、滚子数量、总径向游隙、兜孔间隙、相位、方向、
+载荷和外圈支承。`BearingSpec` 显式保存尺寸、滚子数量、总径向游隙、兜孔径向/轴向间隙、保持架与轴承端面的轴向间隙、相位、方向、
 载荷、网格、求解容差、schema 和 provenance。几何合同允许零游隙和已验证的正游隙配置；不把
 静态相似或历史结果当作物理正确。
 
@@ -42,6 +42,34 @@ Builder 的公开输入只有 `BearingSpec`。执行 handler 只能运行内部�
 内/外滚道、外圈支承、内孔和逐滚子接触选择框由 `BearingSpec` 中的半径、直径、宽度和
 滚子长度动态计算；几何重建不得沿用基准模型的空间坐标。
 
+### 3.1 保持架轴向几何合同
+
+`BearingSpec@1.1` 不再使用受审阅资产中固定的 `cage_width=16 mm`。Builder 按
+`bearing.cage-axial-layout@1.0.0` 确定性派生：
+
+```text
+cage_width = bearing_width - 2 * cage_to_ring_axial_clearance
+cage_pocket_length = roller_length + 2 * cage_pocket_axial_clearance
+```
+
+默认每端保持架—轴承间隙为 `0.25 mm`，每端滚子—兜孔间隙为 `0.2 mm`。硬合同要求
+保持架完全位于轴承轴向包络内，兜孔长于滚子，且两端至少各保留 `0.1 mm`
+连续端环。无法同时满足时，Intake 返回 `clarification`、结构化错误码和可选参数修改，
+必须经用户确认后重建；Builder 和求解修复均不得暗中更改用户几何。
+
+Form Assembly 显式设置 `createpairs=false`，只允许 Builder 声明的
+`cp_all_rollers_inner` 和 `cp_all_rollers_outer`。Builder 在 B 阶段保存 checkpoint 前运行
+`bearing.geometry-built-hard-gate@1.0.0`，强制内外圈各一个域、保持架一个连通域、每个分割
+滚子两个域、仅有两个声明 pair，且任何 `dcnt*` 系统接触节点都不得绑定实体或 pair。任一项失败必须在 C
+求解前停止。由于 Builder 几何语义改变，Builder 版本升为 `1.1.0`，旧 B/C checkpoint
+不与新版本兼容。旧 `BearingSpec@1.0` 可确定性迁移到 1.1 默认轴向策略，迁移来源写入
+provenance；这不使旧 COMSOL checkpoint 恢复相容性。
+
+2026-09-05 的全新 COMSOL 6.2 A/B 几何矩阵覆盖 8/10/12/16 滚子和多组宽度/间隙，
+四例均通过上述硬门；紧凑证据见
+[p0-bearing-geometry-builder-20260905.json](evidence/p0-bearing-geometry-builder-20260905.json)。该证据只证明 A/B
+结构与网格构建，不声明 C 收敛或 D 物理通过。
+
 延续路径显式区分两种 profile。`engineering_preview` 使用一个原生求解器序列和按目标载荷
 缩放的稀疏点（启动点、1%、10%、100%），相对容差最多放宽到 `1e-2`，默认总预算
 `5400 s`；其目标是得到本次真实目标步应力，而不是证明逐滚子力平衡。`strict_verified`
@@ -52,7 +80,7 @@ Builder 的公开输入只有 `BearingSpec`。执行 handler 只能运行内部�
 
 五类 Auditor 独立注册：
 
-- Geometry：滚道/滚子/游隙闭合、环厚、周向不重叠；
+- Geometry：滚道/滚子/游隙闭合、环厚、周向不重叠、保持架轴向包络、兜孔空隙和端环连通性；
 - Selection：所有载荷、支承、滚道、聚合滚子和逐滚子选择非空；
 - Contact：两组全局 pair 的命名 source/destination 和实体非空；
 - Physics：目标步、实际载荷、反力、外接触合力、稳定项、载荷区方向、有限应力/位移、原生图

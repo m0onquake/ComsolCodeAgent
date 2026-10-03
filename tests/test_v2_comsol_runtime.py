@@ -225,6 +225,16 @@ def test_known_api_error_is_classified_with_original_cause_chain() -> None:
     assert "sel_missing" in failure.causes[-1].message
 
 
+def test_comsol_internal_assembly_error_is_not_misclassified_as_nonconvergence() -> None:
+    failure = classify_backend_error(
+        RuntimeError("Solid Mechanics internal error: Hash table full"),
+        RuntimeStage.SOLVE,
+    )
+    assert failure.error_class == ErrorClass.API_CODE
+    assert failure.code == "COMSOL_INTERNAL_ERROR"
+    assert failure.retryable is True
+
+
 @pytest.mark.asyncio
 async def test_same_model_concurrent_execution_is_serialized(tmp_path: Path) -> None:
     service, backend = runtime(tmp_path)
@@ -294,6 +304,95 @@ async def test_stage_b_checkpoint_resumes_stage_c_without_rebuild(tmp_path: Path
     assert backend.build_calls == 1
     assert resumed.stage_records[RuntimeStage.BUILD].state == StageState.SKIPPED
     assert resumed.stage_records[RuntimeStage.SOLVE].state == StageState.PASSED
+
+
+@pytest.mark.asyncio
+async def test_pointwise_continuation_records_each_point_and_resumes_latest_c(
+    tmp_path: Path,
+) -> None:
+    class PointwiseBackend(FakeBackend):
+        def __init__(self) -> None:
+            super().__init__()
+            self.configured_points: list[float] = []
+            self.fail_on_point = 0.2
+
+        async def execute_registered(
+            self,
+            model_name: str,
+            extension_id: str,
+            extension_version: str,
+            extension_kind: str,
+            capability: str,
+            specification: dict[str, Any],
+        ) -> dict[str, Any]:
+            if capability != "fixture.continuation":
+                return await super().execute_registered(
+                    model_name,
+                    extension_id,
+                    extension_version,
+                    extension_kind,
+                    capability,
+                    specification,
+                )
+            if "point_n" not in specification:
+                last = specification.get("last_converged_n")
+                points = [0.1, 0.2] if last is None else [0.2]
+                return {
+                    "execution_mode": "pointwise",
+                    "load_points_n": points,
+                    "point_timeout_seconds": 0.5,
+                    "profile": "engineering_preview",
+                    "effective_solver_relative_tolerance": 0.01,
+                }
+            point = float(specification["point_n"])
+            self.configured_points.append(point)
+            return {"configured_point_n": point}
+
+        async def solve(self, model_name: str) -> dict[str, Any]:
+            point = self.configured_points[-1]
+            self.solve_calls += 1
+            if point == self.fail_on_point:
+                raise RuntimeError("nonlinear solver did not converge")
+            return {"converged": True, "point_n": point}
+
+    backend = PointwiseBackend()
+    service, _ = runtime(tmp_path, backend)
+    extension_versions = {
+        "fixture.builder": "2.1.0",
+        "fixture.continuation.path": "1.0.0",
+    }
+    request = run_request(
+        run_id="pointwise-first",
+        extension_versions=extension_versions,
+        continuation_extension_id="fixture.continuation.path",
+        continuation_extension_version="1.0.0",
+        continuation_extension_capability="fixture.continuation",
+    )
+    failed = await service.run(request, CancellationToken())
+    assert failed.failure is not None
+    assert failed.failure.code == "NON_CONVERGENCE"
+    assert failed.checkpoint is not None
+    assert failed.checkpoint.stage == RuntimeStage.SOLVE
+    assert failed.checkpoint.model_summary["continuation"]["last_converged_n"] == 0.1
+    points = failed.data["continuation"]["load_points"]
+    assert [item["status"] for item in points] == ["passed", "failed"]
+    assert all(item["elapsed_seconds"] >= 0 for item in points)
+    assert points[0]["checkpoint"]["model_sha256"]
+
+    backend.fail_on_point = -1
+    resumed = await service.run(
+        request.model_copy(
+            update={
+                "run_id": "pointwise-resume",
+                "resume_checkpoint": failed.checkpoint.manifest_path,
+            }
+        ),
+        CancellationToken(),
+    )
+    assert resumed.success
+    assert resumed.stage_records[RuntimeStage.BUILD].state == StageState.SKIPPED
+    assert resumed.data["continuation"]["load_points"][0]["target_n"] == 0.2
+    assert backend.build_calls == 1
 
 
 @pytest.mark.asyncio

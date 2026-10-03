@@ -25,6 +25,7 @@
 | [0009](0009-pinned-plan-execution-bridge.md) | 固定计划到 Kernel/Registry/Runtime 的执行桥 | Accepted |
 | [0010](0010-durable-sessions-and-recyclable-comsol-worker.md) | 持久会话与可回收 COMSOL 子进程 Worker | Accepted |
 | [0011](0011-layered-engineering-preview-and-strict-physical-acceptance.md) | 分层的工程预览与严格物理验收 | Accepted |
+| [0012](0012-bearing-cage-axial-geometry-contract.md) | 保持架轴向几何合同与构建后硬门 | Accepted |
 
 ## 新建模板
 

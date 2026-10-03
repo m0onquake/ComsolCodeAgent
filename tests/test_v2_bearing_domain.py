@@ -25,6 +25,12 @@ from comsol_agent.v2.domains.bearing import (
     classify_changes,
 )
 from comsol_agent.v2.domains.bearing.builder import build_plan, deterministic_model_code
+from comsol_agent.v2.domains.bearing.continuation import build_continuation
+from comsol_agent.v2.domains.bearing.geometry_contract import (
+    BuiltGeometryContractError,
+    assess_cage_axial_layout,
+    audit_built_geometry,
+)
 from comsol_agent.v2.domains.bearing.results import evaluate_target_results
 from comsol_agent.v2.domains.bearing.solver import apply_solver_relative_tolerance
 from comsol_agent.v2.domains.bearing.verified_asset import ASSET_SHA256, reviewed_asset_code
@@ -101,6 +107,37 @@ def test_bearing_spec_is_strict_versioned_and_rejects_impossible_geometry() -> N
         BearingSpec(inner_race_outer_radius_mm=26)
     with pytest.raises(ValidationError, match="overlap"):
         BearingSpec(roller_count=24, cage_pocket_clearance_mm=2)
+    with pytest.raises(ValidationError, match="CAGE_END_RING_DISCONNECTED"):
+        BearingSpec(bearing_width_mm=16.5, roller_length_mm=16)
+
+
+def test_cage_axial_policy_reports_confirmable_changes_for_impossible_request() -> None:
+    assessment = assess_cage_axial_layout(
+        bearing_width_mm=15,
+        roller_length_mm=15,
+        cage_to_ring_axial_clearance_mm=0.25,
+        cage_pocket_axial_clearance_mm=0.2,
+    )
+    assert assessment.passed is False
+    assert assessment.issues[0].code == "CAGE_END_RING_DISCONNECTED"
+    assert assessment.issues[0].requires_user_confirmation is True
+    assert "是否确认修改后重新建模" in assessment.confirmation_questions()[0]
+
+
+def test_schema_1_0_spec_migrates_to_versioned_axial_defaults() -> None:
+    old = BearingSpec().model_dump(
+        mode="json", exclude={"topology_signature", "build_signature"}
+    )
+    old["schema_version"] = "1.0"
+    old.pop("cage_to_ring_axial_clearance_mm")
+    old.pop("cage_pocket_axial_clearance_mm")
+
+    migrated = BearingSpec.model_validate(old)
+
+    assert migrated.schema_version == "1.1"
+    assert migrated.cage_width_mm == pytest.approx(17.5)
+    assert migrated.cage_pocket_length_mm == pytest.approx(16.4)
+    assert migrated.provenance["schema_migration"].startswith("1.0->1.1")
 
 
 @pytest.mark.parametrize(
@@ -181,6 +218,12 @@ def test_builder_has_exact_a_d_plan_and_specializes_reviewed_asset() -> None:
     assert "for i in range(roller_count)" in code
     assert "model.param().set('roller_angular_offset_deg', '7.5[deg]')" in code
     assert "model.param().set('radial_load', '1[N]')" in code
+    assert "model.param().set('cage_width', '19.5[mm]')" in code
+    assert "model.param().set('cage_pocket_length', '17.4[mm]')" in code
+    assert "feature('fin').set('createpairs', False)" in code
+    assert "feature('fin').set('createpairs', True)" not in code
+    assert "feature(pocket_tag).set('h', 'cage_pocket_length')" in code
+    assert "feature(pocket_tag).set('pos', pocket_pos_str)" in code
 
 
 def test_bundled_reviewed_asset_is_content_addressed() -> None:
@@ -226,6 +269,132 @@ def test_builder_specializes_reviewed_strict_asset_for_roller_count_and_geometry
     assert "intop_roller_{n}" in code
 
 
+@pytest.mark.parametrize(
+    ("bearing_width", "roller_length", "expected_cage", "expected_pocket"),
+    [
+        (15.0, 13.0, "14.5[mm]", "13.4[mm]"),
+        (18.0, 16.0, "17.5[mm]", "16.4[mm]"),
+        (20.0, 16.0, "19.5[mm]", "16.4[mm]"),
+    ],
+)
+def test_builder_keeps_cage_inside_and_connected_across_sizes(
+    bearing_width: float,
+    roller_length: float,
+    expected_cage: str,
+    expected_pocket: str,
+) -> None:
+    spec = variant(
+        bearing_width_mm=bearing_width,
+        roller_length_mm=roller_length,
+    )
+    code = deterministic_model_code(spec)
+    assert f"model.param().set('cage_width', '{expected_cage}')" in code
+    assert f"model.param().set('cage_pocket_length', '{expected_pocket}')" in code
+    assert "feature('fin').set('createpairs', False)" in code
+
+
+class _GeometryFakeEntities:
+    def __init__(self, count: int):
+        self.count = count
+
+    def entities(self) -> list[int]:
+        return list(range(self.count))
+
+
+class _GeometryFakeTags:
+    def __init__(self, tags: tuple[str, ...]):
+        self._tags = tags
+
+    def tags(self) -> tuple[str, ...]:
+        return self._tags
+
+
+class _GeometryFakePhysics:
+    def __init__(self, tags: tuple[str, ...], *, automatic_bound: bool = False):
+        self._features = _GeometryFakeTags(tags)
+        self._automatic_bound = automatic_bound
+
+    def feature(self, tag: str | None = None):
+        if tag is None:
+            return self._features
+        assert tag == "dcnt1"
+        return _GeometryFakeContactFeature(self._automatic_bound)
+
+
+class _GeometryFakeContactFeature:
+    def __init__(self, bound: bool):
+        self.bound = bound
+
+    def selection(self) -> _GeometryFakeEntities:
+        return _GeometryFakeEntities(2 if self.bound else 0)
+
+    def getString(self, name: str) -> str:  # noqa: N802 - mirrors COMSOL Java API
+        assert name == "pairs"
+        return "ap1" if self.bound else "[]"
+
+
+class _GeometryFakeComponent:
+    def __init__(self, roller_count: int, *, cage_domains: int = 1, automatic=False):
+        self.selections = {
+            "geom1_inner_ring_dom": 1,
+            "geom1_outer_ring_dom": 1,
+            "geom1_cage_dom": cage_domains,
+            **{
+                f"geom1_roller_partition_{index}_dom": 2
+                for index in range(1, roller_count + 1)
+            },
+        }
+        pair_tags = ("cp_all_rollers_inner", "cp_all_rollers_outer")
+        self._pairs = _GeometryFakeTags(("ap1", *pair_tags) if automatic else pair_tags)
+        self._solid = _GeometryFakePhysics(
+            ("dcnt1",), automatic_bound=automatic
+        )
+
+    def selection(self, tag: str) -> _GeometryFakeEntities:
+        return _GeometryFakeEntities(self.selections[tag])
+
+    def pair(self) -> _GeometryFakeTags:
+        return self._pairs
+
+    def physics(self, tag: str) -> _GeometryFakePhysics:
+        assert tag == "solid"
+        return self._solid
+
+
+class _GeometryFakeJava:
+    def __init__(self, component: _GeometryFakeComponent):
+        self._component = component
+
+    def component(self, tag: str) -> _GeometryFakeComponent:
+        assert tag == "comp1"
+        return self._component
+
+
+def test_realized_geometry_hard_gate_rejects_split_cage_and_automatic_pairs() -> None:
+    spec = BearingSpec()
+    passed = audit_built_geometry(
+        _GeometryFakeJava(_GeometryFakeComponent(spec.roller_count)), spec
+    )
+    assert passed.passed
+
+    failed = audit_built_geometry(
+        _GeometryFakeJava(
+            _GeometryFakeComponent(
+                spec.roller_count, cage_domains=12, automatic=True
+            )
+        ),
+        spec,
+    )
+    assert failed.passed is False
+    assert set(failed.errors) >= {
+        "cage_single_connected_domain",
+        "declared_contact_pairs_only",
+        "no_bound_automatic_solid_contact",
+    }
+    with pytest.raises(BuiltGeometryContractError):
+        raise BuiltGeometryContractError(failed)
+
+
 @pytest.mark.parametrize("direction", list(LoadDirection))
 def test_builder_direction_and_continuation_are_deterministic(direction: LoadDirection) -> None:
     spec = variant(load_direction=direction, roller_phase_deg=15)
@@ -244,8 +413,7 @@ def test_builder_direction_and_continuation_are_deterministic(direction: LoadDir
     continuation = DynamicLoadContinuation().plan(spec)
     assert continuation.target_n == spec.target_radial_load_n
     assert continuation.chunks[-1].values_n[-1] == spec.target_radial_load_n
-    assert continuation.max_solves == len(continuation.chunks)
-    assert continuation.max_solves <= 2
+    assert continuation.max_solves == len(continuation.load_points_n)
 
 
 class _FakeNode:
@@ -441,22 +609,70 @@ def test_parameter_override_executes_load_mesh_direction_and_tolerance(
     assert handle.is_modified
 
 
-def test_dynamic_continuation_execute_binds_all_values_and_inheritance() -> None:
+def test_dynamic_continuation_declares_then_binds_one_observable_load_point() -> None:
     spec = variant(target_radial_load_n=2.0)
     mph_model = _FakeMphModel()
     handle = SimpleNamespace(mph_model=mph_model, is_modified=False)
     result = DynamicLoadContinuation().execute_model(
         handle, {"spec": spec_input(spec)}
     )
+    assert result["execution_mode"] == "pointwise"
+    assert result["checkpoint_each_success"] is True
+    assert result["point_timeout_seconds"] == 900.0
+    assert result["load_points_n"][-1] == spec.target_radial_load_n
+    configured = DynamicLoadContinuation().execute_model(
+        handle,
+        {
+            "spec": spec_input(spec),
+            "point_n": result["load_points_n"][-1],
+        },
+    )
     stat = mph_model.java.study_owner.nodes["stat"].properties
     assert stat["pname"] == ["radial_load"]
     assert stat["punit"] == ["N"]
     assert stat["preusesol"] == "yes"
-    assert float(stat["plistarr"][0].split()[-1]) == spec.target_radial_load_n
-    assert result["target_n"] == 2.0
+    assert float(stat["plistarr"][0]) == spec.target_radial_load_n
+    assert configured["configured_point_n"] == 2.0
+
+    resumed = DynamicLoadContinuation().execute_model(
+        handle,
+        {
+            "spec": spec_input(spec),
+            "last_converged_n": 0.2,
+        },
+    )
+    assert 0.2 not in resumed["load_points_n"]
+    assert all(point > 0.2 for point in resumed["load_points_n"])
 
 
-def test_engineering_preview_uses_one_sparse_scaled_solve_and_preview_tolerance() -> None:
+def test_adaptive_reaction_continuation_starts_at_measured_force() -> None:
+    spec = variant(target_radial_load_n=0.2, load_direction=LoadDirection.POSITIVE_Y)
+    plan = build_continuation(
+        spec,
+        profile=ContinuationProfile.ENGINEERING_PREVIEW,
+        refinement=2,
+        last_converged_n=0.002,
+        adaptive_start_n=0.07626084834214414,
+    )
+    points = plan.load_points_n
+    assert points[0] == pytest.approx(0.07626084834214414)
+    assert points[-1] == pytest.approx(0.2)
+    assert list(points) == sorted(set(points))
+    assert all(point > 0.002 for point in points)
+
+    refined = build_continuation(
+        spec,
+        profile=ContinuationProfile.ENGINEERING_PREVIEW,
+        refinement=2,
+        last_converged_n=0.002,
+    )
+    assert any(point == pytest.approx(0.013) for point in refined.load_points_n)
+    assert any(point == pytest.approx(0.014) for point in refined.load_points_n)
+    assert any(point == pytest.approx(0.015) for point in refined.load_points_n)
+    assert refined.max_solves <= 32
+
+
+def test_engineering_preview_uses_sparse_pointwise_plan_and_preview_tolerance() -> None:
     spec = variant(
         target_radial_load_n=5.0,
         load_direction=LoadDirection.POSITIVE_Y,
@@ -472,7 +688,7 @@ def test_engineering_preview_uses_one_sparse_scaled_solve_and_preview_tolerance(
         },
     )
     assert result["profile"] == "engineering_preview"
-    assert result["max_solves"] == 1
+    assert result["max_solves"] == 4
     assert result["chunks"] == [
         {
             "values_n": [0.0001, 0.05, 0.5, 5.0],
@@ -481,6 +697,14 @@ def test_engineering_preview_uses_one_sparse_scaled_solve_and_preview_tolerance(
     ]
     assert result["effective_solver_relative_tolerance"] == 1.0e-2
     assert result["success_criteria"][-1] == "engineering_preview_audit_passed"
+    DynamicLoadContinuation().execute_model(
+        handle,
+        {
+            "spec": spec_input(spec),
+            "profile": ContinuationProfile.ENGINEERING_PREVIEW,
+            "point_n": 0.0001,
+        },
+    )
     assert mph_model.java.solutions["sol1"].stationary.properties["stol"] == 1.0e-2
 
 
@@ -793,9 +1017,19 @@ async def test_all_bearing_extension_kinds_register_resolve_disable_and_remove()
             ResolutionContext(domain="bearing"),
         )
         assert len(paths) == 1
+        strategies = snapshot.candidates(
+            ExtensionKind.SOLVER_STRATEGY,
+            "repair",
+            ResolutionContext(
+                domain="bearing", signature={"error_code": "NON_CONVERGENCE"}
+            ),
+        )
+        assert [item.manifest.id for item in strategies] == [
+            "bearing.contact-nonconvergence"
+        ]
     await selected.disable("bearing.cylindrical-roller.skill")
     selected.unregister("bearing.cylindrical-roller.skill")
-    assert len(extensions) == 9
+    assert len(extensions) == 10
 
 
 @pytest.mark.asyncio
@@ -810,13 +1044,14 @@ async def test_manifest_discovery_loads_complete_plugin_without_kernel_edits() -
         / "manifests"
     )
     candidates = selected.discover([manifest_root])
-    assert len(candidates) == 9
+    assert len(candidates) == 10
     assert all(selected.validate(candidate).valid for candidate in candidates)
     registrations = await selected.load_and_register(candidates)
     assert all(registration.error is None for registration in registrations)
     async with selected.snapshot() as snapshot:
-        assert snapshot.versions["bearing.cylindrical-roller.builder"] == "1.0.0"
-        assert snapshot.versions["bearing.cylindrical-roller.skill"] == "1.0.0"
+        assert snapshot.versions["bearing.cylindrical-roller.builder"] == "1.1.0"
+        assert snapshot.versions["bearing.cylindrical-roller.skill"] == "1.1.0"
+        assert snapshot.versions["bearing.contact-nonconvergence"] == "1.0.0"
 
 
 def test_kernel_stays_domain_neutral() -> None:

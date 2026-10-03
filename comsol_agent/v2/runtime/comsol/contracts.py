@@ -54,6 +54,7 @@ class RuntimeOperation(StrEnum):
 class RegisteredExtensionKind(StrEnum):
     BUILDER = "builder"
     DETERMINISTIC_PATH = "deterministic_path"
+    SOLVER_STRATEGY = "solver_strategy"
 
 
 class ErrorClass(StrEnum):
@@ -150,6 +151,14 @@ class RuntimeRunRequest(ModelRequestBase):
         default=None, pattern=r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$"
     )
     continuation_options: dict[str, Any] = Field(default_factory=dict)
+    solver_strategy_extension_id: str | None = Field(
+        default=None, pattern=r"^[a-z0-9][a-z0-9_.-]*$"
+    )
+    solver_strategy_extension_capability: str | None = None
+    solver_strategy_extension_version: str | None = Field(
+        default=None, pattern=r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$"
+    )
+    solver_strategy_options: dict[str, Any] = Field(default_factory=dict)
     expressions: tuple[str, ...] = Field(default_factory=tuple)
     timeout_seconds: float = Field(default=3600.0, gt=0, le=86400)
     resume_checkpoint: str | None = None
@@ -182,6 +191,18 @@ class RuntimeRunRequest(ModelRequestBase):
             != self.continuation_extension_version
         ):
             raise ValueError("continuation version must match the pinned extension snapshot")
+        strategy = (
+            self.solver_strategy_extension_id,
+            self.solver_strategy_extension_capability,
+            self.solver_strategy_extension_version,
+        )
+        if any(strategy) and not all(strategy):
+            raise ValueError("solver strategy extension binding must be complete")
+        if self.solver_strategy_extension_id and (
+            self.extension_versions.get(self.solver_strategy_extension_id)
+            != self.solver_strategy_extension_version
+        ):
+            raise ValueError("solver strategy version must match the pinned extension snapshot")
         if self.resume_checkpoint and self.override_extension_id and (
             self.previous_specification is None or self.previous_parameters is None
         ):

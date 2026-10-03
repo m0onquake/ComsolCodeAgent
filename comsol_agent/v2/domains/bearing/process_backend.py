@@ -84,6 +84,7 @@ def create_bearing_process_backend(
         (ExtensionKind.BUILDER, "bearing.cylindrical-roller.build"),
         (ExtensionKind.DETERMINISTIC_PATH, "bearing.parameter-override"),
         (ExtensionKind.DETERMINISTIC_PATH, "bearing.dynamic-load-continuation"),
+        (ExtensionKind.SOLVER_STRATEGY, "repair"),
     ):
         extension = snapshot.resolve(
             kind, capability, ResolutionContext(domain="bearing")

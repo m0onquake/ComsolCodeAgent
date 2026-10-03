@@ -515,3 +515,20 @@ V2 达到可用状态至少要求：
 - 修复后两个独立新模型均通过 A–D：10 滚子/1 N 约 206 s，最大 von Mises
   `91755.10 Pa`；42/84/20 mm、12 滚子/1 N 尺寸变体约 552 s，最大 von Mises
   `29124.18 Pa`。两者均有本次 solved MPH、原生图、目标解绑定和完整审计 JSON。
+
+2026-09-05 保持架几何 Builder P0 加固：
+
+- 静态合同覆盖 15/13、18/16 和 20/16 mm 轴承宽/滚子长组合，验证保持架不超出轴承、
+  兜孔居中并长于滚子、两端保留连续端环；
+- 生成代码必须包含 `createpairs=false`，且不得残留 `createpairs=true`；
+- COMSOL 构建后硬门要求保持架为单连通域、滚子分割域数正确、pair registry 只包含
+  两个显式全局滚道 pair，且 `dcnt*` 系统节点不得绑定实体或 pair。失败在 B 阶段终止，不进入求解；
+- 无法满足轴向几何时，Intake 必须返回 `clarification`、错误码、参数修改建议和用户
+  确认问题，不得自动修改规格；
+- 非 COMSOL 定向命令为 `.venv/bin/python -m pytest tests/test_v2_bearing_domain.py
+  tests/test_v2_model_gateway.py tests/test_v2_plan_execution.py -q`。真实 COMSOL A/B 几何矩阵必须使用
+  Builder `1.1.0` 的全新模型，旧 MPH/checkpoint 不计为新版本成功证据。
+- 实际验证：定向 71 passed，完整非 COMSOL 套件 440 passed、1 个既有依赖弃用 warning；修改范围
+  Ruff 和 `git diff --check` 通过。新鲜 COMSOL 6.2 四尺寸 A/B 矩阵 4/4 通过，每例使用唯一
+  模型名和隔离目录；紧凑证据见
+  [p0-bearing-geometry-builder-20260905.json](evidence/p0-bearing-geometry-builder-20260905.json)。

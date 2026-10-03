@@ -93,6 +93,10 @@ def classify_backend_error(
         error_class, code, retryable = ErrorClass.API_CODE, "ENTITY_DIMENSION", True
     elif "pair" in text and any(marker in text for marker in ("source", "destination", "binding")):
         error_class, code, retryable = ErrorClass.API_CODE, "PAIR_BINDING", True
+    elif "hash table full" in text or "internal error" in text:
+        error_class, code, retryable = ErrorClass.API_CODE, "COMSOL_INTERNAL_ERROR", True
+    elif "lost connection to server" in text:
+        error_class, code, retryable = ErrorClass.RESOURCE, "RUNTIME_UNAVAILABLE", True
     elif any(marker in text for marker in ("license", "runtime unavailable", "server unavailable")):
         error_class, code, retryable = ErrorClass.RESOURCE, "RUNTIME_UNAVAILABLE", True
     elif operation == RuntimeOperation.MESH or "mesh" in text:

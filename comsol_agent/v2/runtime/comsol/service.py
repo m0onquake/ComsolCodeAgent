@@ -211,9 +211,23 @@ class ComsolRuntime:
         self, request: RuntimeRunRequest, cancellation: CancellationToken
     ) -> RuntimeResult:
         """Execute A-D, retaining a compatible B checkpoint on later failure."""
+        run_started = monotonic()
         records = {stage: StageRecord(stage=stage) for stage in RuntimeStage}
         artifacts = []
         checkpoint: Checkpoint | None = None
+        continuation_evidence: dict[str, Any] = {
+            "execution_mode": "single_solve",
+            "load_points": [],
+            "solve_count": 0,
+            "rollback_count": 0,
+        }
+
+        def remaining_timeout(maximum: float | None = None) -> float:
+            remaining = request.timeout_seconds - (monotonic() - run_started)
+            if remaining <= 0:
+                raise TimeoutError("runtime total budget exhausted")
+            return min(remaining, maximum) if maximum is not None else remaining
+
         physical_name = f"{request.model_id}-{request.run_id}"
         lock = await self._model_lock(request.model_id)
         if request.run_id in self._running:
@@ -261,7 +275,7 @@ class ComsolRuntime:
                         lambda: self.backend.load_model(
                             physical_name, Path(checkpoint.artifact.path)
                         ),
-                        timeout_seconds=request.timeout_seconds,
+                        timeout_seconds=remaining_timeout(),
                         cancellation=cancellation,
                     )
                     model_open = True
@@ -279,7 +293,7 @@ class ComsolRuntime:
                                     "requested": request.specification,
                                 },
                             ),
-                            timeout_seconds=request.timeout_seconds,
+                            timeout_seconds=remaining_timeout(),
                             cancellation=cancellation,
                         )
                 else:
@@ -306,7 +320,7 @@ class ComsolRuntime:
                     await self._call(
                         RuntimeOperation.CREATE_MODEL,
                         lambda: self.backend.create_model(physical_name),
-                        timeout_seconds=request.timeout_seconds,
+                        timeout_seconds=remaining_timeout(),
                         cancellation=cancellation,
                     )
                     model_open = True
@@ -316,7 +330,7 @@ class ComsolRuntime:
                             lambda: self.backend.apply_parameters(
                                 physical_name, request.parameters
                             ),
-                            timeout_seconds=request.timeout_seconds,
+                            timeout_seconds=remaining_timeout(),
                             cancellation=cancellation,
                         )
                     builder_detail = await self._call(
@@ -329,19 +343,19 @@ class ComsolRuntime:
                             request.builder_capability,
                             request.specification,
                         ),
-                        timeout_seconds=request.timeout_seconds,
+                        timeout_seconds=remaining_timeout(),
                         cancellation=cancellation,
                     )
                     build_detail = await self._call(
                         RuntimeOperation.BUILD,
                         lambda: self.backend.build(physical_name),
-                        timeout_seconds=request.timeout_seconds,
+                        timeout_seconds=remaining_timeout(),
                         cancellation=cancellation,
                     )
                     mesh_detail = await self._call(
                         RuntimeOperation.MESH,
                         lambda: self.backend.mesh(physical_name),
-                        timeout_seconds=request.timeout_seconds,
+                        timeout_seconds=remaining_timeout(),
                         cancellation=cancellation,
                     )
                     model_summary = {
@@ -355,6 +369,7 @@ class ComsolRuntime:
                         stage=RuntimeStage.BUILD,
                         model_summary=model_summary,
                         cancellation=cancellation,
+                        timeout_seconds=remaining_timeout(),
                     )
                     artifacts.append(checkpoint.artifact)
                     await self._record(request, records, self._passed(
@@ -362,8 +377,48 @@ class ComsolRuntime:
                         {"checkpoint_id": checkpoint.checkpoint_id},
                     ))
 
+                await self._record(
+                    request, records, self._running_record(RuntimeStage.SOLVE)
+                )
+                strategy_detail: dict[str, Any] = {}
+                if request.solver_strategy_extension_id:
+                    strategy_detail = await self._call(
+                        RuntimeOperation.EXECUTE_REGISTERED,
+                        lambda: self.backend.execute_registered(
+                            physical_name,
+                            request.solver_strategy_extension_id or "",
+                            request.solver_strategy_extension_version or "",
+                            "solver_strategy",
+                            request.solver_strategy_extension_capability or "",
+                            {
+                                "spec": request.specification,
+                                **request.solver_strategy_options,
+                            },
+                        ),
+                        timeout_seconds=remaining_timeout(),
+                        cancellation=cancellation,
+                    )
+                    continuation_evidence["solver_strategy"] = strategy_detail
+                    continuation_evidence["solve_count"] += int(
+                        strategy_detail.get("initialization_solve_count", 0)
+                    )
+                continuation_detail: dict[str, Any] = {}
                 if request.continuation_extension_id:
-                    await self._call(
+                    continuation_options = dict(request.continuation_options)
+                    if strategy_detail.get("adaptive_start_n") is not None:
+                        continuation_options["adaptive_start_n"] = strategy_detail[
+                            "adaptive_start_n"
+                        ]
+                    if strategy_detail.get("refinement") is not None:
+                        continuation_options["refinement"] = strategy_detail["refinement"]
+                    if checkpoint is not None and checkpoint.stage == RuntimeStage.SOLVE:
+                        last_converged = (
+                            checkpoint.model_summary.get("continuation", {})
+                            .get("last_converged_n")
+                        )
+                        if last_converged is not None:
+                            continuation_options["last_converged_n"] = last_converged
+                    continuation_detail = await self._call(
                         RuntimeOperation.EXECUTE_REGISTERED,
                         lambda: self.backend.execute_registered(
                             physical_name,
@@ -373,21 +428,135 @@ class ComsolRuntime:
                             request.continuation_extension_capability or "",
                             {
                                 "spec": request.specification,
-                                **request.continuation_options,
+                                **continuation_options,
                             },
                         ),
-                        timeout_seconds=request.timeout_seconds,
+                        timeout_seconds=remaining_timeout(),
                         cancellation=cancellation,
                     )
-                await self._record(request, records, self._running_record(RuntimeStage.SOLVE))
-                solve_detail = await self._call(
-                    RuntimeOperation.SOLVE,
-                    lambda: self.backend.solve(physical_name),
-                    timeout_seconds=request.timeout_seconds,
-                    cancellation=cancellation,
-                )
+                if continuation_detail.get("execution_mode") == "pointwise":
+                    continuation_evidence["execution_mode"] = "pointwise"
+                    continuation_evidence["profile"] = continuation_detail.get("profile")
+                    continuation_evidence["effective_solver_relative_tolerance"] = (
+                        continuation_detail.get("effective_solver_relative_tolerance")
+                    )
+                    point_timeout = float(
+                        continuation_detail.get("point_timeout_seconds", 1200.0)
+                    )
+                    points = [float(value) for value in continuation_detail["load_points_n"]]
+                    last_converged_n = None
+                    for index, point_n in enumerate(points, start=1):
+                        point_started = monotonic()
+                        point_evidence: dict[str, Any] = {
+                            "index": index,
+                            "target_n": point_n,
+                            "status": "running",
+                            "timeout_seconds": min(point_timeout, request.timeout_seconds),
+                        }
+                        continuation_evidence["load_points"].append(point_evidence)
+                        remaining = request.timeout_seconds - (monotonic() - run_started)
+                        if remaining <= 0:
+                            raise TimeoutError("runtime total budget exhausted before load point")
+                        try:
+                            configured = await self._call(
+                                RuntimeOperation.EXECUTE_REGISTERED,
+                                lambda point_n=point_n: self.backend.execute_registered(
+                                    physical_name,
+                                    request.continuation_extension_id or "",
+                                    request.continuation_extension_version or "",
+                                    "deterministic_path",
+                                    request.continuation_extension_capability or "",
+                                    {
+                                        "spec": request.specification,
+                                        **continuation_options,
+                                        "last_converged_n": last_converged_n,
+                                        "point_n": point_n,
+                                    },
+                                ),
+                                timeout_seconds=min(point_timeout, remaining),
+                                cancellation=cancellation,
+                            )
+                            remaining = request.timeout_seconds - (monotonic() - run_started)
+                            if remaining <= 0:
+                                raise TimeoutError("runtime total budget exhausted at load point")
+                            continuation_evidence["solve_count"] += 1
+                            solve_detail = await self._call(
+                                RuntimeOperation.SOLVE,
+                                lambda: self.backend.solve(physical_name),
+                                timeout_seconds=min(point_timeout, remaining),
+                                cancellation=cancellation,
+                            )
+                            last_converged_n = point_n
+                            point_evidence.update(
+                                {
+                                    "status": "passed",
+                                    "configured": configured,
+                                    "solve": solve_detail,
+                                }
+                            )
+                            checkpoint = await self._create_checkpoint_for_model(
+                                request=request,
+                                physical_name=physical_name,
+                                stage=RuntimeStage.SOLVE,
+                                model_summary={
+                                    "continuation": {
+                                        "last_converged_n": last_converged_n,
+                                        "point_index": index,
+                                        "point_count": len(points),
+                                        "profile": continuation_detail.get("profile"),
+                                    },
+                                    "solve": solve_detail,
+                                },
+                                cancellation=cancellation,
+                                timeout_seconds=remaining_timeout(),
+                            )
+                            artifacts.append(checkpoint.artifact)
+                            point_evidence["checkpoint"] = {
+                                "checkpoint_id": checkpoint.checkpoint_id,
+                                "manifest_path": checkpoint.manifest_path,
+                                "model_sha256": checkpoint.model_sha256,
+                            }
+                            point_evidence["elapsed_seconds"] = (
+                                monotonic() - point_started
+                            )
+                        except BaseException as point_error:
+                            point_failure = classify_backend_error(
+                                point_error, RuntimeStage.SOLVE
+                            )
+                            point_evidence.update(
+                                {
+                                    "status": "failed",
+                                    "elapsed_seconds": monotonic() - point_started,
+                                    "last_converged_n": last_converged_n,
+                                    "error": {
+                                        "class": point_failure.error_class,
+                                        "code": point_failure.code,
+                                        "message": point_failure.message,
+                                    },
+                                }
+                            )
+                            raise
+                    solve_detail = {
+                        "converged": True,
+                        "pointwise": True,
+                        "last_converged_n": last_converged_n,
+                        "solve_count": continuation_evidence["solve_count"],
+                    }
+                else:
+                    solve_detail = await self._call(
+                        RuntimeOperation.SOLVE,
+                        lambda: self.backend.solve(physical_name),
+                        timeout_seconds=remaining_timeout(),
+                        cancellation=cancellation,
+                    )
+                    continuation_evidence["solve_count"] = 1
                 await self._record(
-                    request, records, self._passed(RuntimeStage.SOLVE, solve_detail)
+                    request,
+                    records,
+                    self._passed(
+                        RuntimeStage.SOLVE,
+                        {**solve_detail, "continuation": continuation_evidence},
+                    ),
                 )
 
                 await self._record(request, records, self._running_record(
@@ -396,14 +565,14 @@ class ComsolRuntime:
                 values = await self._call(
                     RuntimeOperation.EVALUATE,
                     lambda: self.backend.evaluate(physical_name, request.expressions),
-                    timeout_seconds=request.timeout_seconds,
+                    timeout_seconds=remaining_timeout(),
                     cancellation=cancellation,
                 )
                 export_path = self.artifacts.target(request.run_id, request.model_id, "results.csv")
                 await self._call(
                     RuntimeOperation.EXPORT_RESULTS,
                     lambda: self.backend.export(physical_name, export_path),
-                    timeout_seconds=request.timeout_seconds,
+                    timeout_seconds=remaining_timeout(),
                     cancellation=cancellation,
                 )
                 artifacts.append(
@@ -419,7 +588,7 @@ class ComsolRuntime:
                 audit = await self._call(
                     RuntimeOperation.EVALUATE,
                     lambda: self.backend.audit(physical_name),
-                    timeout_seconds=request.timeout_seconds,
+                    timeout_seconds=remaining_timeout(),
                     cancellation=cancellation,
                 )
                 if not audit.get("passed", False):
@@ -428,7 +597,7 @@ class ComsolRuntime:
                 await self._call(
                     RuntimeOperation.SAVE_MODEL,
                     lambda: self.backend.save_model(physical_name, solved_path),
-                    timeout_seconds=request.timeout_seconds,
+                    timeout_seconds=remaining_timeout(),
                     cancellation=cancellation,
                 )
                 artifacts.append(
@@ -454,12 +623,27 @@ class ComsolRuntime:
                     stage_records=records,
                     artifacts=artifacts,
                     checkpoint=checkpoint,
-                    data={"values": values, "audit": audit},
+                    data={
+                        "values": values,
+                        "audit": audit,
+                        "continuation": continuation_evidence,
+                        "elapsed_seconds": monotonic() - run_started,
+                    },
                     cleanup_complete=True,
                 )
         except BaseException as error:
             stage = self._active_stage(records)
             failure = classify_backend_error(error, stage)
+            if (
+                failure.termination_confirmed is True
+                and hasattr(self.backend, "alive")
+                and not bool(getattr(self.backend, "alive"))
+            ):
+                # A process-worker timeout is a confirmed hard stop. Mark the
+                # session cold so the next bounded repair can spawn a clean
+                # worker and restore the persisted B/C checkpoint.
+                self._started = False
+                self._models.clear()
             if failure.termination_confirmed is False:
                 cleanup_complete = False
             elif model_open:
@@ -482,8 +666,10 @@ class ComsolRuntime:
                     "state": state,
                     "finished_at": utc_now(),
                     "detail": {
+                        **current.detail,
                         "code": failure.code,
                         "termination_confirmed": failure.termination_confirmed,
+                        "continuation": continuation_evidence,
                     },
                 }
             )
@@ -497,6 +683,10 @@ class ComsolRuntime:
                 artifacts=artifacts,
                 checkpoint=checkpoint,
                 failure=failure,
+                data={
+                    "continuation": continuation_evidence,
+                    "elapsed_seconds": monotonic() - run_started,
+                },
                 cleanup_complete=cleanup_complete,
             )
         finally:
@@ -543,13 +733,14 @@ class ComsolRuntime:
         stage: RuntimeStage,
         model_summary: dict[str, Any],
         cancellation: CancellationToken,
+        timeout_seconds: float | None = None,
     ) -> Checkpoint:
         checkpoint_id = f"checkpoint-{stage.value.split('_', 1)[0]}-{uuid4().hex}"
         model_path = self.artifacts.target(request.run_id, request.model_id, f"{checkpoint_id}.mph")
         await self._call(
             RuntimeOperation.CREATE_CHECKPOINT,
             lambda: self.backend.save_model(physical_name, model_path),
-            timeout_seconds=request.timeout_seconds,
+            timeout_seconds=timeout_seconds or request.timeout_seconds,
             cancellation=cancellation,
         )
         provenance = self._provenance(request.run_id, request.model_id, "runtime:checkpoint")
@@ -588,9 +779,12 @@ class ComsolRuntime:
         checkpoint = self.artifacts.read_checkpoint(request.resume_checkpoint)
         self.artifacts.verify_schema(checkpoint)
         self.artifacts.verify_artifact(checkpoint.artifact)
+        if checkpoint.stage not in {RuntimeStage.BUILD, RuntimeStage.SOLVE}:
+            raise CheckpointCompatibilityError(
+                "only configured B or converged C checkpoints can resume a solve"
+            )
         expected = {
             "model_id": request.model_id,
-            "stage": RuntimeStage.BUILD,
             "runtime_version": RUNTIME_VERSION,
             "comsol_version": self.backend.capabilities.comsol_version,
             "backend_version": self.backend.capabilities.backend_version,
@@ -601,7 +795,6 @@ class ComsolRuntime:
         }
         actual = {
             "model_id": checkpoint.provenance.model_id,
-            "stage": checkpoint.stage,
             "runtime_version": checkpoint.runtime_version,
             "comsol_version": checkpoint.comsol_version,
             "backend_version": checkpoint.backend_version,

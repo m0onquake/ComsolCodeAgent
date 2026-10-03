@@ -11,10 +11,11 @@ from pydantic import Field
 from comsol_agent.v2.contracts.models import ContractModel
 from comsol_agent.v2.model_gateway import ModelGateway, ModelRequest, ModelResponse, ModelTask
 
+from .geometry_contract import assess_cage_axial_layout
 from .models import BearingSpec, LoadDirection
 
 INTAKE_PROMPT_ID = "bearing.requirement.intake"
-INTAKE_PROMPT_VERSION = "1.0.0"
+INTAKE_PROMPT_VERSION = "1.1.0"
 
 
 class IntakeStatus(StrEnum):
@@ -47,6 +48,8 @@ class BearingRequirementDraft(ContractModel):
     cage_inner_radius_mm: float | None = None
     cage_outer_radius_mm: float | None = None
     cage_pocket_clearance_mm: float | None = None
+    cage_to_ring_axial_clearance_mm: float | None = None
+    cage_pocket_axial_clearance_mm: float | None = None
     radial_clearance_mm: float | None = None
     roller_phase_deg: float | None = None
     load_direction: str | None = None
@@ -132,7 +135,7 @@ class BearingNaturalLanguageIntake:
                 },
             ],
             output_schema_id="bearing-requirement-draft",
-            output_schema_version="1.0",
+            output_schema_version="1.1",
             output_json_schema=BearingRequirementDraft.model_json_schema(),
             max_output_tokens=3000,
             metadata={"domain": "bearing", "authority": "interpretation_only"},
@@ -191,6 +194,24 @@ class BearingNaturalLanguageIntake:
             if field not in values:
                 values[field] = defaults[field]
                 provenance[field] = ValueOrigin.DEFAULT
+        axial = assess_cage_axial_layout(
+            bearing_width_mm=float(values["bearing_width_mm"]),
+            roller_length_mm=float(values["roller_length_mm"]),
+            cage_to_ring_axial_clearance_mm=float(
+                values["cage_to_ring_axial_clearance_mm"]
+            ),
+            cage_pocket_axial_clearance_mm=float(
+                values["cage_pocket_axial_clearance_mm"]
+            ),
+        )
+        if not axial.passed:
+            return BearingIntakeResult(
+                status=IntakeStatus.CLARIFICATION,
+                provenance=provenance,
+                clarification_questions=axial.confirmation_questions(),
+                errors=[f"{issue.code}: {issue.message}" for issue in axial.issues],
+                model_response=response,
+            )
         try:
             values["load_direction"] = LoadDirection(values["load_direction"])
             spec = BearingSpec(

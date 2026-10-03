@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "evidence_kind": "p0-bearing-geometry-builder-real-comsol-gate",
+  "created_at": "2026-09-05",
+  "status": "passed",
+  "scope": "fresh COMSOL A/B geometry, selections, declared contact pairs and mesh only",
+  "solve_attempted": false,
+  "versions": {
+    "bearing_schema": "1.1",
+    "builder": "1.1.0",
+    "geometry_policy": "bearing.cage-axial-layout@1.0.0",
+    "hard_gate": "bearing.geometry-built-hard-gate@1.0.0",
+    "comsol": "6.2"
+  },
+  "matrix_index": {
+    "path": "reports/v2_bearing_geometry_gate_1_1/geometry-gate-index-dd9abf4612f1424fb2ce29f27da9866b.json",
+    "sha256": "6b9b30c0497abe6a96635707bdddb572b12e58ecbe075f8457b07e721dac7fc9"
+  },
+  "cases": [
+    {
+      "case": "small-8-zero-clearance",
+      "run_id": "2ba6aa91f0c34e7d9cbb9cdfd2c2a324",
+      "model_name": "v2_geom_11_small_8_zero_clearance_2ba6aa91f0c3",
+      "elapsed_seconds": 9.682,
+      "cage_width_mm": 14.5,
+      "cage_end_ring_mm": 0.55,
+      "cage_domains": 1,
+      "pair_tags": ["cp_all_rollers_inner", "cp_all_rollers_outer"],
+      "mph_sha256": "124769ae205339ed25f688ead42116ae09c53901415629bfee6a7621a2c33cce"
+    },
+    {
+      "case": "baseline-12-zero-clearance",
+      "run_id": "8150cefcda394ae29c5d3617c54fbfab",
+      "model_name": "v2_geom_11_baseline_12_zero_clearance_8150cefcda39",
+      "elapsed_seconds": 6.296,
+      "cage_width_mm": 17.5,
+      "cage_end_ring_mm": 0.55,
+      "cage_domains": 1,
+      "pair_tags": ["cp_all_rollers_inner", "cp_all_rollers_outer"],
+      "mph_sha256": "8831374b09c6f1b890085e03fd37ac482e2f99c0732aa19a093a469245ea1727"
+    },
+    {
+      "case": "medium-10-clearance",
+      "run_id": "075771f40c1743dc90765e6c4a07dcbc",
+      "model_name": "v2_geom_11_medium_10_clearance_075771f40c17",
+      "elapsed_seconds": 5.824,
+      "cage_width_mm": 19.5,
+      "cage_end_ring_mm": 1.05,
+      "cage_domains": 1,
+      "pair_tags": ["cp_all_rollers_inner", "cp_all_rollers_outer"],
+      "mph_sha256": "8c5aed101a0481448d9dde9e0b5037cfbb5f9c7985131a73452e60a75cb09973"
+    },
+    {
+      "case": "large-16-clearance",
+      "run_id": "72c69687cf644997a2c0e22333a96258",
+      "model_name": "v2_geom_11_large_16_clearance_72c69687cf64",
+      "elapsed_seconds": 5.469,
+      "cage_width_mm": 19.5,
+      "cage_end_ring_mm": 1.55,
+      "cage_domains": 1,
+      "pair_tags": ["cp_all_rollers_inner", "cp_all_rollers_outer"],
+      "mph_sha256": "34fa10dcf0645dd4d91d52c37ca54d667623707a5bd575f844f38f7aece696dc"
+    }
+  ],
+  "common_hard_gate_results": {
+    "inner_ring_domains": 1,
+    "outer_ring_domains": 1,
+    "roller_partition_domains_each": 2,
+    "automatic_pair_tags": [],
+    "default_dcnt_entities": [],
+    "default_dcnt_pairs": []
+  },
+  "diagnostic_attempts_not_counted_as_success": [
+    {
+      "run_id": "93f055c42c5c4221af2ceb393a1a41f9",
+      "status": "failed_before_builder",
+      "reason": "gate script passed computed signature fields back into the strict input schema"
+    },
+    {
+      "run_id": "31edad724ba7426d8e3eafe3214821ac",
+      "status": "failed_hard_gate",
+      "reason": "initial audit rejected the empty COMSOL system dcnt1 node by tag rather than checking its empty bindings"
+    }
+  ],
+  "reproduction_command": ".venv/bin/python scripts/run_v2_bearing_geometry_gate.py --case all --cores 4",
+  "limitations": [
+    "This evidence proves only fresh A/B structure and mesh construction.",
+    "It does not prove nonlinear convergence, target-step stress, engineering preview acceptance or strict physical acceptance.",
+    "Large MPH files remain under reports/ and are not intended for source control."
+  ]
+}

@@ -46,7 +46,13 @@ class RegisteredHandlerBinding:
 class PinnedExecutionCatalog:
     """Bind trusted model handlers to an immutable ExtensionSnapshot."""
 
-    _ALLOWED_KINDS = frozenset({ExtensionKind.BUILDER, ExtensionKind.DETERMINISTIC_PATH})
+    _ALLOWED_KINDS = frozenset(
+        {
+            ExtensionKind.BUILDER,
+            ExtensionKind.DETERMINISTIC_PATH,
+            ExtensionKind.SOLVER_STRATEGY,
+        }
+    )
 
     def __init__(
         self,

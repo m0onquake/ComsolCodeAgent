@@ -58,6 +58,26 @@ class ObservationRepairRouter:
             execution_context=execution_context,
         )
 
+    def bind_execution(
+        self,
+        request: Any,
+        cancellation: CancellationToken,
+        *,
+        initial_result: Any | None = None,
+    ) -> None:
+        binder = getattr(self.orchestrator.executor, "bind", None)
+        if binder is not None:
+            usage = binder(
+                request,
+                cancellation=cancellation,
+                initial_result=initial_result,
+            )
+            if usage:
+                self.orchestrator.account_solver_usage(
+                    solves=int(usage.get("solves", 0)),
+                    core_hours=float(usage.get("core_hours", 0.0)),
+                )
+
     async def route(
         self, observation: Observation, cancellation: CancellationToken
     ) -> dict[str, Any]:
@@ -65,9 +85,17 @@ class ObservationRepairRouter:
         result = await self.orchestrator.repair(
             observation, diagnosis, cancellation=cancellation
         )
+        verification = getattr(self.orchestrator.executor, "last_verification", None)
+        history = getattr(self.orchestrator.executor, "verification_history", ())
         return {
             "diagnosis": diagnosis.model_dump(mode="json"),
             "result": result.model_dump(mode="json"),
             "bounded": True,
             "raw_action_retry": False,
+            "verification": (
+                verification.model_dump(mode="json") if verification is not None else None
+            ),
+            "verification_history": [
+                item.model_dump(mode="json") for item in history
+            ],
         }

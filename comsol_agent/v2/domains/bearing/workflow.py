@@ -24,6 +24,7 @@ from comsol_agent.v2.runtime.comsol import (
     ComsolRuntime,
     PinnedExecutionCatalog,
     RegisteredHandlerBinding,
+    RuntimeResult,
     RuntimeRunRequest,
 )
 
@@ -124,6 +125,7 @@ class BearingWorkflowTool:
                 ExtensionKind.DETERMINISTIC_PATH,
                 "bearing.dynamic-load-continuation",
             ),
+            (ExtensionKind.SOLVER_STRATEGY, "repair"),
         ):
             extension = snapshot.resolve(
                 kind, capability, ResolutionContext(domain="bearing")
@@ -232,6 +234,47 @@ class BearingWorkflowTool:
             resume_checkpoint=request.resume_checkpoint,
         )
         result = await self.runtime.run(runtime_request, cancellation)
+        repair_info: dict[str, Any] | None = None
+        if not result.success and self.failure_router is not None:
+            binder = getattr(self.failure_router, "bind_execution", None)
+            if binder is not None:
+                binder(
+                    runtime_request,
+                    cancellation,
+                    initial_result=result,
+                )
+            failed_data = BearingWorkflowResult(
+                route=request.route,
+                runtime=result.model_dump(mode="json"),
+                acceptance_mode=request.acceptance_mode,
+                accepted=False,
+                engineering_preview_passed=False,
+                strict_audit_passed=False,
+                comsol_called=True,
+            )
+            failed_observation = self._observation(
+                action,
+                failed_data,
+                started,
+                success=False,
+                checkpoint=(
+                    result.checkpoint.manifest_path if result.checkpoint else None
+                ),
+                error_class=(
+                    result.failure.error_class.value if result.failure else "runtime_error"
+                ),
+            )
+            repair_info = await self.failure_router.route(
+                failed_observation, cancellation
+            )
+            repair_info["initial_runtime_result"] = result.model_dump(mode="json")
+            verification = repair_info.get("verification") or {}
+            recovered = (verification.get("data") or {}).get("runtime_result")
+            if (
+                (repair_info.get("result") or {}).get("status") == "completed"
+                and recovered is not None
+            ):
+                result = RuntimeResult.model_validate(recovered)
         audits = (
             await self._audits(
                 request.requested,
@@ -278,6 +321,7 @@ class BearingWorkflowTool:
             engineering_preview_passed=preview,
             strict_audit_passed=strict,
             comsol_called=True,
+            repair=repair_info,
         )
         artifacts = [
             ArtifactRef(
@@ -314,10 +358,6 @@ class BearingWorkflowTool:
                 )
             ),
         )
-        if not observation.success and self.failure_router is not None:
-            observation.data["repair"] = await self.failure_router.route(
-                observation, cancellation
-            )
         return observation
 
     async def _audits(
