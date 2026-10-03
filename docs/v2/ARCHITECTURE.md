@@ -6,6 +6,11 @@ V2 是一个面向工程仿真的可扩展 Code Agent。它需要理解用户需
 
 V2 不等同于“生成 COMSOL 代码的聊天机器人”。代码生成只是可选动作之一。
 
+轴承领域从当前确定性实现向检索、选择、受控生成、修复和记忆闭环演进时，必须遵循
+[Bearing Agent V2 目标架构](BEARING_AGENT_ARCHITECTURE_V2.md)。该文档是轴承领域的规范性
+目标架构；现有圆柱滚子 Builder、Runtime、Repair 和 Auditor 通过兼容适配器迁移，不允许以
+架构重构为由降低真实 COMSOL 或物理审计门槛。
+
 ## 2. 架构不变量
 
 1. Kernel 与具体轴承类型解耦。
