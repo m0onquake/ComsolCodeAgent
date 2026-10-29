@@ -167,12 +167,19 @@ async def run_batch(
     memory_path: Path,
     case_ids: list[str],
     confirmed_cases: frozenset[str] = frozenset(),
+    initialize_contact_cases: frozenset[str] = frozenset(),
     cores: int = 4,
     timeout_seconds: float = 5400,
     catalogue: Path = CATALOGUE,
     deliver=deliver_case,
 ) -> dict:
     cases = select_cases(case_ids, catalogue)
+    if initialize_contact_cases - set(case_ids):
+        raise ValueError("initialization overrides must name selected cases")
+    cases = [
+        {**case, "initialize_contact": True} if case["id"] in initialize_contact_cases else case
+        for case in cases
+    ]
     output_root, memory_path = output_root.resolve(), memory_path.resolve()
     batch_id = uuid4().hex
     batch_root = output_root / batch_id
@@ -189,6 +196,7 @@ async def run_batch(
             "cores": cores,
             "timeout_seconds": timeout_seconds,
             "confirmed_cases": sorted(confirmed_cases),
+            "initialize_contact_cases": sorted(initialize_contact_cases),
             "serial": True,
             "cases": [],
         }
@@ -254,6 +262,12 @@ def main():
         help="Record prior human confirmation of the catalogue specification",
     )
     parser.add_argument("--cores", type=int, default=4)
+    parser.add_argument(
+        "--initialize-contact-case",
+        action="append",
+        default=[],
+        help="Use the existing registered contact initialization on a fresh build",
+    )
     parser.add_argument("--timeout-seconds", type=float, default=5400)
     args = parser.parse_args()
     if args.cores < 1 or not 0 < args.timeout_seconds <= 5400:
@@ -264,6 +278,7 @@ def main():
             memory_path=args.memory_store,
             case_ids=args.case_ids or ["medium-10-pos-y"],
             confirmed_cases=frozenset(args.confirm_case),
+            initialize_contact_cases=frozenset(args.initialize_contact_case),
             cores=args.cores,
             timeout_seconds=args.timeout_seconds,
         )

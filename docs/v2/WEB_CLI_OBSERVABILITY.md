@@ -85,6 +85,10 @@ session/model/run，保留完整事件、失败证据及逐例/批次 JSON 汇�
 验收同时核对规格、目标步、产物哈希、真实检索、路由、实际两节点 DAG 和记忆写入。
 两节点 DAG、Driver 和既有审计合同保持不变。
 
+`--initialize-contact-case <id>` 对所选案例显式启用既有注册接触初始化，仅用于新鲜构建，
+不修改 BearingSpec；覆盖 ID 和实际初始化配置写入批次/逐例汇总。初次运行失败后若重试，
+应通过 `--timeout-seconds` 扣除已用预算，保留每次独立失败证据，不将 TIMEOUT 改记为非收敛。
+
 ## 5. 多轮与恢复
 
 同一 V2 session 的新 turn 继承上一轮已验证的类型化规格和 B checkpoint。Planner 仍以权威

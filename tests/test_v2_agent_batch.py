@@ -114,3 +114,26 @@ async def test_unconfirmed_termination_stops_remaining_cases(tmp_path):
     )
     assert called == ["medium-10-neg-x"]
     assert batch["stopped_reason"] == "unconfirmed_worker_termination"
+
+
+@pytest.mark.asyncio
+async def test_explicit_initialization_preserves_confirmed_physical_specification(tmp_path):
+    original = select_cases(["baseline-12-candidate"])[0]
+
+    async def deliver(case, **kwargs):
+        assert case["initialize_contact"] is True
+        assert case["specification"] == original["specification"]
+        assert kwargs["timeout_seconds"] == 4300
+        return {"case_id": case["id"], "success": True}
+
+    batch = await run_batch(
+        output_root=tmp_path,
+        memory_path=tmp_path / "memory.json",
+        case_ids=["baseline-12-candidate"],
+        confirmed_cases=frozenset({"baseline-12-candidate"}),
+        initialize_contact_cases=frozenset({"baseline-12-candidate"}),
+        timeout_seconds=4300,
+        deliver=deliver,
+    )
+    assert batch["initialize_contact_cases"] == ["baseline-12-candidate"]
+    assert batch["success"] is True
