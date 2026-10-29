@@ -9,7 +9,8 @@
 复现命令：
 
 ```bash
-.venv/bin/python scripts/run_v2_agent_delivery.py
+.venv/bin/python scripts/run_v2_agent_delivery.py --case medium-10-pos-y \
+  --memory-store reports/v2_agent_delivery_20261030/memory.json
 ```
 
 默认串行 4 cores，总预算 5400 s，逐点超时 900 s。脚本选 medium-10-pos-y，
