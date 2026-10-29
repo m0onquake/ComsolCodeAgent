@@ -68,6 +68,23 @@ CLI 将规格、检索、计划、工具、A-D、修复、预算、审计和 art
 四个 Gate。运行时 `Ctrl-C` 请求取消；支持 SIGTSTP 的终端用 `Ctrl-Z` 在下一个安全点切换暂停/
 恢复，而不是宣称立即中断 COMSOL。
 
+### 目录案例串行交付入口
+
+```bash
+.venv/bin/python scripts/run_v2_agent_delivery.py \
+  --cases medium-10-neg-x small-8-pos-y \
+  --memory-store reports/v2_agent_delivery_20261030/memory.json \
+  --output-root reports/v2_agent_batch_20261030
+```
+
+`--case/--cases` 保持指定顺序；CLI 必须显式提供共享记忆库。默认 4 cores、每例 5400 s，
+共享库旁的 delivery lock 防止不同输出目录的批次并行竞争。同一批次逐例创建独立生产 Driver、
+session/model/run，保留完整事件、失败证据及逐例/批次 JSON 汇总。失败后继续下一例，
+明确未确认 worker 终止时停止。候选规格需先取得人工确认，随后用 `--confirm-case <id>`
+记录确认；未确认项仅输出 awaiting_specification_confirmation，不调用 Driver。
+验收同时核对规格、目标步、产物哈希、真实检索、路由、实际两节点 DAG 和记忆写入。
+两节点 DAG、Driver 和既有审计合同保持不变。
+
 ## 5. 多轮与恢复
 
 同一 V2 session 的新 turn 继承上一轮已验证的类型化规格和 B checkpoint。Planner 仍以权威
