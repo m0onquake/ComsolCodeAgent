@@ -60,6 +60,7 @@ class BearingWorkflowRequest(ContractModel):
     preview_policy: EngineeringStressPolicy = Field(
         default_factory=EngineeringStressPolicy
     )
+    initialize_contact: bool = False
 
 
 class BearingWorkflowResult(ContractModel):
@@ -164,6 +165,10 @@ class BearingWorkflowTool:
     ) -> Observation:
         started = monotonic()
         request = BearingWorkflowRequest.model_validate(action.arguments)
+        if request.initialize_contact and (
+            request.resume_checkpoint is not None or request.route != "deterministic_rebuild"
+        ):
+            raise ValueError("explicit contact initialization requires a fresh deterministic build")
         snapshot = self.snapshot
         if snapshot is None:
             raise RuntimeError("workflow has no pinned ExtensionSnapshot")
@@ -233,6 +238,19 @@ class BearingWorkflowTool:
             timeout_seconds=request.timeout_seconds,
             resume_checkpoint=request.resume_checkpoint,
         )
+        if request.initialize_contact:
+            strategy = _required_pin(pins, ExtensionKind.SOLVER_STRATEGY, "repair")
+            runtime_request = runtime_request.model_copy(update={
+                "solver_strategy_extension_id": strategy.extension_id,
+                "solver_strategy_extension_version": strategy.extension_version,
+                "solver_strategy_extension_capability": strategy.capability,
+                "solver_strategy_options": {
+                    "attempt": 1,
+                    "acceptance_mode": request.acceptance_mode.value,
+                    "refinement": 0,
+                },
+                "solver_strategy_initialization_solves": 1,
+            })
         result = await self.runtime.run(runtime_request, cancellation)
         repair_info: dict[str, Any] | None = None
         if not result.success and self.failure_router is not None:

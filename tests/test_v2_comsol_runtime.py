@@ -219,6 +219,29 @@ def test_implementation_errors_in_c_are_not_solver_nonconvergence() -> None:
     assert failure.retryable is False
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_reason", [True, False])
+async def test_failed_d_preserves_audit_payload_and_hashed_json(
+    tmp_path: Path, with_reason: bool,
+) -> None:
+    class AuditFailureBackend(FakeBackend):
+        async def audit(self, model_name: str) -> dict[str, Any]:
+            payload = {"passed": False, "errors": ["audit metric outside range"], "value": 528.0}
+            if with_reason:
+                payload["reason"] = "audit metric outside range"
+            return payload
+
+    service, _ = runtime(tmp_path, AuditFailureBackend())
+    result = await service.run(run_request(), CancellationToken())
+    assert not result.success
+    assert result.failure.code == "PHYSICS_AUDIT_FAILURE"
+    assert result.data["audit"]["value"] == 528.0
+    assert "audit metric outside range" in result.failure.message
+    artifact = next(item for item in result.artifacts if item.relative_path == "audit.json")
+    service.artifacts.verify_artifact(artifact)
+    assert Path(artifact.path).is_file()
+
+
 def test_known_api_error_is_classified_with_original_cause_chain() -> None:
     root = FakeFlError("Unknown feature: sel_missing")
     try:

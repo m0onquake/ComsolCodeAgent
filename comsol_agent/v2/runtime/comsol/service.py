@@ -216,6 +216,7 @@ class ComsolRuntime:
         records = {stage: StageRecord(stage=stage) for stage in RuntimeStage}
         artifacts = []
         checkpoint: Checkpoint | None = None
+        audit: dict[str, Any] = {}
         continuation_evidence: dict[str, Any] = {
             "execution_mode": "single_solve",
             "load_points": [],
@@ -715,8 +716,20 @@ class ComsolRuntime:
                     timeout_seconds=remaining_timeout(),
                     cancellation=cancellation,
                 )
+                audit_path = self.artifacts.write_json(
+                    request.run_id, request.model_id, "audit.json", audit
+                )
+                artifacts.append(self.artifacts.record(
+                    audit_path, stage=RuntimeStage.RESULTS_AUDIT,
+                    provenance=self._provenance(request.run_id, request.model_id, "runtime:audit"),
+                    media_type="application/json",
+                ))
                 if not audit.get("passed", False):
-                    raise PhysicalAuditError(str(audit.get("reason", "physical audit failed")))
+                    raise PhysicalAuditError(str(
+                        audit.get("reason")
+                        or audit.get("errors")
+                        or "physical audit failed"
+                    ))
                 solved_path = self.artifacts.target(request.run_id, request.model_id, "solved.mph")
                 await self._call(
                     RuntimeOperation.SAVE_MODEL,
@@ -810,6 +823,7 @@ class ComsolRuntime:
                 checkpoint=checkpoint,
                 failure=failure,
                 data={
+                    "audit": audit,
                     "continuation": continuation_evidence,
                     "elapsed_seconds": monotonic() - run_started,
                 },

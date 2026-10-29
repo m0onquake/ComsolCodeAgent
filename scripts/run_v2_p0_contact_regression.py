@@ -230,6 +230,8 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
     ]
     if arguments.diagnostic_stop_after_n is not None:
         command.extend(["--diagnostic-stop-after-n", str(arguments.diagnostic_stop_after_n)])
+    if arguments.initialize_contact:
+        command.append("--initialize-contact")
     started = datetime.now(UTC)
     started_monotonic = monotonic()
     manifest = None
@@ -273,6 +275,8 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
                     )
                 ],
             ]
+            if arguments.initialize_contact:
+                pins.append(_pin(snapshot, ExtensionKind.SOLVER_STRATEGY, "repair"))
             action = Action(
                 tool=WORKFLOW_CAPABILITY,
                 arguments={
@@ -284,6 +288,7 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
                     "timeout_seconds": arguments.timeout_seconds,
                     "acceptance_mode": "engineering_preview",
                     "preview_policy": {},
+                    "initialize_contact": arguments.initialize_contact,
                 },
                 permissions=frozenset({"comsol:solve", "filesystem:write"}),
                 expected_output={"accepted": True},
@@ -409,6 +414,7 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
         "core_hours": elapsed * arguments.cores / 3600.0,
         "case_total_budget_seconds": arguments.timeout_seconds,
         "diagnostic_stop_after_n": arguments.diagnostic_stop_after_n,
+        "initialize_contact": arguments.initialize_contact,
         "run_id": run_id,
         "model_name": model_id,
         "artifact_root": str(case_root),
@@ -529,6 +535,7 @@ def main() -> None:
     parser.add_argument("--timeout-seconds", type=float, default=5400)
     parser.add_argument("--comsol-version", default="6.2")
     parser.add_argument("--diagnostic-stop-after-n", type=float)
+    parser.add_argument("--initialize-contact", action="store_true")
     raise SystemExit(asyncio.run(_main(parser.parse_args())))
 
 

@@ -118,6 +118,7 @@ class ReviewedStrictAuditCollector:
                 "passed": bool(preview["passed"]),
                 "strict_passed": bool(report.get("success")),
                 "engineering_preview": preview,
+                "errors": list(preview["errors"]),
                 "acceptance_mode": "engineering_preview",
             }
         )
@@ -255,6 +256,7 @@ class ReviewedStrictAuditCollector:
             {"spec": spec, **payload}
         ).model_dump(mode="json")
         payload["engineering_preview"] = preview
+        payload["errors"] = list(preview["errors"])
         payload["passed"] = bool(preview["passed"])
         return payload
 

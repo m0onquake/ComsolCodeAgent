@@ -18,6 +18,7 @@ from comsol_agent.v2.domains.bearing import (
 from comsol_agent.v2.domains.bearing.repair_executor import (
     BearingContactRepairExecutor,
 )
+from comsol_agent.v2.domains.bearing.workflow import CapabilityPin
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
     ExtensionKind,
@@ -668,6 +669,65 @@ async def test_failed_bounded_repairs_return_latest_failure_and_stop_raw_retry(
     assert observation.checkpoint == latest["checkpoint"]["manifest_path"]
     assert observation.retryable is False
     assert len(manifest.action_records) == 1
+
+
+@pytest.mark.asyncio
+async def test_explicit_initialization_requires_pinned_strategy_and_preserves_target(
+    tmp_path: Path,
+) -> None:
+    backend, snapshot = await _setup(tmp_path)
+    try:
+        goal = GoalSpec(objective="explicit contact initialization")
+        planned = await _plan(snapshot, goal, None, _SPEC)
+        action = planned.plan.steps[0].action
+        action.arguments["initialize_contact"] = True
+        workflow = snapshot.resolve(
+            ExtensionKind.FUNCTION, "bearing.workflow.execute", ResolutionContext(domain="bearing"),
+        )[0]
+        with pytest.raises(ValueError, match="missing pinned capability"):
+            await workflow.execute(action, AgentKernel(RegistryToolExecutor(snapshot)).cancellation)
+        assert backend.build_calls == 0
+        extension = snapshot.resolve(
+            ExtensionKind.SOLVER_STRATEGY, "repair", ResolutionContext(domain="bearing"),
+        )[0]
+        pin = CapabilityPin(
+            extension_id=extension.manifest.id, extension_version=extension.manifest.version,
+            extension_kind=ExtensionKind.SOLVER_STRATEGY, capability="repair",
+        )
+        action.arguments["bindings"].append(pin.model_dump(mode="json"))
+        result = await AgentKernel(RegistryToolExecutor(snapshot)).run(goal, planned.plan)
+        assert result.status == RunStatus.COMPLETED
+        assert backend.spec.target_radial_load_n == _SPEC.target_radial_load_n
+        calls = [value for name, value in backend.calls if name == "registered"]
+        assert any(value[2] == "solver_strategy" for value in calls)
+    finally:
+        await snapshot.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "route", ["deterministic_rebuild", "noop", "clarification", "parameter_override"],
+)
+async def test_explicit_initialization_rejects_resume_before_runtime(
+    tmp_path: Path, route: str,
+) -> None:
+    backend, snapshot = await _setup(tmp_path)
+    try:
+        goal = GoalSpec(objective="reject initialization on an existing checkpoint")
+        planned = await _plan(snapshot, goal, None, _SPEC)
+        action = planned.plan.steps[0].action
+        action.arguments.update({
+            "initialize_contact": True, "resume_checkpoint": "saved.json", "route": route,
+        })
+        workflow = snapshot.resolve(
+            ExtensionKind.FUNCTION, "bearing.workflow.execute", ResolutionContext(domain="bearing"),
+        )[0]
+        with pytest.raises(ValueError, match="requires a fresh deterministic build"):
+            await workflow.execute(action, AgentKernel(RegistryToolExecutor(snapshot)).cancellation)
+        assert backend.build_calls == 0
+        assert not backend.calls
+    finally:
+        await snapshot.close()
 
 
 @pytest.mark.asyncio

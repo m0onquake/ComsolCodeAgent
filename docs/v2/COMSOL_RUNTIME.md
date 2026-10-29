@@ -74,6 +74,12 @@ MCP adapter 将 Kernel 传入的同一 `CancellationToken` 传递到 Runtime/Wor
 
 顶层结果必须保留嵌套异常，不允许上层只得到 `success=false, error=null`。
 
+D 审计返回后，Runtime 在判定 `passed` 前先持久化完整 `audit.json` 并记录
+SHA-256 artifact。审计拒绝时，结构化失败结果仍保留 `data.audit`，以便检查
+拒绝原因和原始数值；这不表示模型已验收，也不授权进入 VerifiedCase。
+Runtime 的错误摘要只应消费通用 `reason`/`errors`，领域审计负责将自己的
+验收结果转换为这些字段。
+
 ## 5. 阶段与检查点
 
 | 阶段 | 完成条件 | M5 状态/检查点 |

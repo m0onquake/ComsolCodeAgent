@@ -108,6 +108,18 @@ Builder 1.2.0 已增加镜像 Box 并集，补全内外滚道及外圈支承；
 built hard gate 1.1.0 新增完整圆柱侧面积和包围盒检查。版本升级隔离旧 checkpoint，
 真实目标矩阵尚待重跑。见 [ADR 0014](adr/0014-complete-cylindrical-boundary-coverage.md)。
 
+Builder 1.2 的新鲜 -X/1 N 已在 1 次自动修复后通过工程预览 D，29 solves、
+约 2115.69 s；应力 `75192.6021 Pa`、位移 `4.98169e-8 m`。
+同解原生图与 MPH 哈希已核验；只读对照的外圈 X 反力为 `0.999993680 N`，
+内圈引导 X 项为 `-3.10913e-7 N`。不升级为 strict_verified；小尺寸及其余三个方向
+仍须按 Builder 1.2 重新验收，P0 未完成。
+
+隔离诊断可显式设置 `BearingWorkflowRequest.initialize_contact=true`
+（回归脚本 `--initialize-contact`），默认关闭。它仅允许全新确定性重建，
+拒绝 resume/参数修改，并要求调用者提供注册 Solver Strategy 的固定版本能力绑定。
+初始化求解计入资源预算；不改变目标载荷和验收规则，也不把物理审计失败转换为
+非收敛修复。旧 Builder 的 -X 诊断证明仅启用初始化仍不能弥补缺失接触面。
+
 五类 Auditor 独立注册：
 
 - Geometry：滚道/滚子/游隙闭合、环厚、周向不重叠、保持架轴向包络、兜孔空隙和端环连通性；

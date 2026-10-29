@@ -484,6 +484,10 @@ P0 保持 `in_progress`，当前阻断项为中等规格 +X/-X/+Y/-Y 新鲜矩�
 Builder 1.2.0 的完整周向选择和 built hard gate 1.1.0 已实现，新增半圈选择反例。
 目标矩阵必须按新版本重新验证，旧 +X 结果不能覆盖本次支承/接触选择修正。
 决策与面积测量容差见 [ADR 0014](adr/0014-complete-cylindrical-boundary-coverage.md)。
+
+Builder 1.2 -X/1 N 新鲜回归已通过工程预览 D：原路径 0.1 N 非收敛，
+1 次自动修复后完成目标，29 solves、约 2116 s。只读支承反力约 +1 N，
+旧半圈模型的弹簧承载失效已消除。其余 1.2 案例及完整 P0 门仍待完成。
 证据见 [p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
 
 每个里程碑使用以下状态：`not_started`、`in_progress`、`blocked`、`complete`。完成时记录：
