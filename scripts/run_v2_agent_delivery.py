@@ -86,8 +86,13 @@ def delivery_checks(case: dict, snapshot: dict, events: list[dict]) -> tuple[dic
         "specification_matches": all(spec.get(k) == v for k, v in case["specification"].items()),
         "engineering_preview_accepted": snapshot.get("verification_level")
         == "engineering_preview_accepted",
-        "target_step": result.get("selected_parameter_value_n")
-        == case["specification"]["target_radial_load_n"],
+        "target_step": isinstance(result.get("selected_parameter_value_n"), (int, float))
+        and math.isclose(
+            result["selected_parameter_value_n"],
+            case["specification"]["target_radial_load_n"],
+            rel_tol=1e-9,
+            abs_tol=1e-12,
+        ),
         "native_plot_and_mph": any(a.get("media_type") == "image/png" for a in artifacts)
         and any(a.get("name") == "solved.mph" for a in artifacts),
         "artifact_hashes": hashes,

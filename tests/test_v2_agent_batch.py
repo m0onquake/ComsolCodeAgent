@@ -75,6 +75,25 @@ def test_lifecycle_alone_cannot_replace_finite_target_results():
     assert not all(checks.values())
 
 
+def test_target_comparison_uses_existing_audit_precision():
+    case = select_cases(["baseline-12-candidate"])[0]
+    result = {
+        "selected_parameter_value_n": float(f"{case['specification']['target_radial_load_n']:.15g}")
+    }
+    events = [
+        {
+            "kind": "audit",
+            "phase": "D",
+            "status": "passed",
+            "data": {"kind": "bearing_strict_physics", "evidence": {"result_evidence": result}},
+        }
+    ]
+    checks, _ = delivery_checks(case, {}, events)
+    assert checks["target_step"] is True
+    result["selected_parameter_value_n"] = 1.0
+    assert delivery_checks(case, {}, events)[0]["target_step"] is False
+
+
 @pytest.mark.asyncio
 async def test_unconfirmed_termination_stops_remaining_cases(tmp_path):
     called = []
