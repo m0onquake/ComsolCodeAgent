@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from comsol_agent.cli.config import load_config
 from comsol_agent.llm.router import create_provider
-from comsol_agent.v2.contracts import GoalSpec, RunStatus, SourceRef
+from comsol_agent.v2.contracts import GoalSpec, RunStatus
 from comsol_agent.v2.domains.bearing import (
     BearingAcceptanceMode,
     BearingNaturalLanguageIntake,
@@ -23,8 +23,13 @@ from comsol_agent.v2.domains.bearing import (
     ReviewedStrictAuditCollector,
     bearing_extensions,
 )
+from comsol_agent.v2.domains.bearing.models import BEARING_SCHEMA_VERSION, BUILDER_VERSION
 from comsol_agent.v2.domains.bearing.repair_executor import (
     BearingContactRepairExecutor,
+)
+from comsol_agent.v2.domains.bearing.retrieval import (
+    LocalMemoryReferences,
+    retrieve_bearing_context,
 )
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
@@ -35,7 +40,7 @@ from comsol_agent.v2.extensions import (
     RegistryToolExecutor,
 )
 from comsol_agent.v2.kernel import AgentKernel, BudgetLimits, EventBus, EventType, RunBudget
-from comsol_agent.v2.memory import ContextPack, ContextPackBuilder
+from comsol_agent.v2.memory import JsonMemoryRepository, QueryCompatibility
 from comsol_agent.v2.model_gateway import ModelGateway, ProviderBackend
 from comsol_agent.v2.repair import ObservationRepairRouter, RepairExecutionContext
 from comsol_agent.v2.runtime.comsol import (
@@ -60,9 +65,7 @@ _MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 def _model_id_for_checkpoint(checkpoint_path: str | None) -> str:
     if checkpoint_path is None:
         return f"m8-bearing-{uuid4().hex[:12]}"
-    checkpoint = Checkpoint.model_validate_json(
-        Path(checkpoint_path).read_text(encoding="utf-8")
-    )
+    checkpoint = Checkpoint.model_validate_json(Path(checkpoint_path).read_text(encoding="utf-8"))
     if checkpoint.stage != RuntimeStage.BUILD:
         raise ValueError("Web parameter override requires a B_build checkpoint")
     model_id = checkpoint.provenance.model_id
@@ -79,23 +82,25 @@ class BearingV2Driver:
         *,
         output_root: Path | str = "reports/v2_m8_web_evidence",
         comsol_version: str = "6.2",
-        cores: int = 1,
+        cores: int = 4,
         timeout_seconds: float = 5400,
         process_worker: bool = True,
-        acceptance_mode: BearingAcceptanceMode | str = (
-            BearingAcceptanceMode.ENGINEERING_PREVIEW
-        ),
+        acceptance_mode: BearingAcceptanceMode | str = (BearingAcceptanceMode.ENGINEERING_PREVIEW),
         preview_policy: EngineeringStressPolicy | dict[str, Any] | None = None,
+        memory_path: Path | str | None = None,
+        initialize_contact: bool = False,
     ) -> None:
         self.output_root = Path(output_root).resolve()
         self.comsol_version = comsol_version
         self.cores = cores
         self.timeout_seconds = timeout_seconds
         self.process_worker = process_worker
-        self.acceptance_mode = BearingAcceptanceMode(acceptance_mode)
-        self.preview_policy = EngineeringStressPolicy.model_validate(
-            preview_policy or {}
+        self.memory_path = (
+            Path(memory_path).resolve() if memory_path else self.output_root / "memory.json"
         )
+        self.initialize_contact = initialize_contact
+        self.acceptance_mode = BearingAcceptanceMode(acceptance_mode)
+        self.preview_policy = EngineeringStressPolicy.model_validate(preview_policy or {})
 
     async def run(
         self,
@@ -158,20 +163,36 @@ class BearingV2Driver:
             "Specification parsed and locally validated.",
             {
                 "specification": specification_payload,
-                "provenance": {
-                    key: value.value for key, value in intake.provenance.items()
-                },
+                "provenance": {key: value.value for key, value in intake.provenance.items()},
             },
         )
 
-        context = _verified_context()
+        repository = JsonMemoryRepository(self.memory_path)
+        compatibility = QueryCompatibility(
+            comsol_version=self.comsol_version,
+            agent_version="2.0",
+            builder_versions={"bearing.cylindrical-roller.builder": BUILDER_VERSION},
+            contract_versions={"bearing": BEARING_SCHEMA_VERSION},
+        )
+        retrieval = retrieve_bearing_context(
+            repository,
+            run_id=request.turn_id,
+            requirement=request.requirement,
+            requested=specification,
+            current=current,
+            compatibility=compatibility,
+            acceptance_mode=self.acceptance_mode.value,
+            references=LocalMemoryReferences(Path(__file__).resolve().parents[3], self.output_root),
+        )
+        context = retrieval.context
         await emit(
             V2EventKind.RETRIEVAL,
             "retrieve",
             "passed",
             "v2.memory",
-            "Compatible evidence context retrieved; it remains non-authoritative.",
-            context.model_dump(mode="json"),
+            f"Hybrid retrieval completed: {len(retrieval.result.hits)} hits, "
+            f"{len(retrieval.result.rejected)} rejected.",
+            retrieval.model_dump(mode="json"),
         )
         goal = GoalSpec(
             objective="Build and evaluate the requested cylindrical roller bearing",
@@ -182,6 +203,8 @@ class BearingV2Driver:
                 "resume_checkpoint": request.checkpoint,
                 "acceptance_mode": self.acceptance_mode.value,
                 "preview_policy": self.preview_policy.model_dump(mode="json"),
+                "initialize_contact": self.initialize_contact,
+                "requirement": request.requirement,
             },
             acceptance=[
                 (
@@ -295,9 +318,7 @@ class BearingV2Driver:
                     budget={"max_solves": 3, "max_llm_full_model_rewrites": 0},
                     context_pack=context,
                 )
-                await self._emit_model_budget(
-                    emit, planner.model_response.model_dump(mode="json")
-                )
+                await self._emit_model_budget(emit, planner.model_response.model_dump(mode="json"))
                 await emit(
                     V2EventKind.PLAN,
                     "plan",
@@ -340,6 +361,9 @@ class BearingV2Driver:
                 ).run(goal, planner.plan)
                 manifest.versions.update(dict(snapshot.versions))
                 manifest.routing_decisions.append(planner.route.value)
+                manifest.trace_events.append(
+                    {"kind": "retrieval", **retrieval.model_dump(mode="json")}
+                )
                 manifest.retrievals.extend(item.source for item in context.observations)
                 snapshot_budget = budget.snapshot()
                 await emit(
@@ -355,9 +379,7 @@ class BearingV2Driver:
                         "limits": {
                             "max_actions": snapshot_budget.limits.max_actions,
                             "max_repairs": snapshot_budget.limits.max_repairs,
-                            "max_elapsed_seconds": (
-                                snapshot_budget.limits.max_elapsed_seconds
-                            ),
+                            "max_elapsed_seconds": (snapshot_budget.limits.max_elapsed_seconds),
                         },
                     },
                 )
@@ -386,9 +408,7 @@ class BearingV2Driver:
             )
         if manifest.status != RunStatus.COMPLETED:
             observation = (
-                manifest.action_records[-1].observation
-                if manifest.action_records
-                else None
+                manifest.action_records[-1].observation if manifest.action_records else None
             )
             runtime_failure = (observation.data.get("failure") if observation else None) or {}
             failure = FailureView(
@@ -452,9 +472,7 @@ class BearingV2Driver:
             "model_gateway",
             "Model usage recorded.",
             {
-                "llm_prompt_tokens": usage.get(
-                    "prompt_tokens", usage.get("input_tokens", 0)
-                ),
+                "llm_prompt_tokens": usage.get("prompt_tokens", usage.get("input_tokens", 0)),
                 "llm_completion_tokens": usage.get(
                     "completion_tokens", usage.get("output_tokens", 0)
                 ),
@@ -519,31 +537,8 @@ def _registry(comsol_version: str) -> ExtensionRegistry:
     return ExtensionRegistry(loader)
 
 
-def _verified_context() -> ContextPack:
-    return ContextPack(
-        query_summary="M7 verified cylindrical bearing deterministic path",
-        observations=[
-            ContextPackBuilder.observation(
-                observation_id="m7-real-gate-20260823",
-                summary=(
-                    "The verified signature uses the deterministic builder and strict audit; "
-                    "retrieval supplies context, not authority."
-                ),
-                source=SourceRef(
-                    kind="audit_manifest",
-                    identifier="m7-bearing-real-comsol-20260823",
-                    version="1",
-                    uri="docs/v2/evidence/m7-bearing-real-comsol-20260823.json",
-                ),
-            )
-        ],
-    )
-
-
 def _spec_payload(specification: BearingSpec) -> dict[str, Any]:
-    return specification.model_dump(
-        mode="json", exclude={"topology_signature", "build_signature"}
-    )
+    return specification.model_dump(mode="json", exclude={"topology_signature", "build_signature"})
 
 
 def _runtime_artifact_index(manifest) -> dict[str, dict[str, Any]]:
@@ -551,9 +546,7 @@ def _runtime_artifact_index(manifest) -> dict[str, dict[str, Any]]:
         return {}
     runtime = manifest.action_records[-1].observation.data.get("runtime") or {}
     return {
-        str(item.get("path")): item
-        for item in runtime.get("artifacts", [])
-        if item.get("path")
+        str(item.get("path")): item for item in runtime.get("artifacts", []) if item.get("path")
     }
 
 

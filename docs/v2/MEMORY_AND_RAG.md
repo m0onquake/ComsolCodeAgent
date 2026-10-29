@@ -270,3 +270,10 @@ Planner 只接收 M4 `ContextPack` 的有界字段，并在 Prompt 中将它标�
 data。输出必须引用实际提供的 record id，未提供引用、缺失引用或将 RAG 文本当作 capability/
 权限都在执行前被 Policy 拒绝。LLM 调用本身不会改变 memory state；只有后续真实执行和严格审计
 能产生晋升证据。详见 [LLM_GATEWAY_AND_PLANNING.md](LLM_GATEWAY_AND_PLANNING.md)。
+
+## 18. 生产检索接入
+
+`BearingV2Driver` 使用本地 `JsonMemoryRepository` 与真实 `HybridRetriever`。
+查询包含本次自然语言、完整规格、变更集、拓扑/构建签名、版本及验收模式。
+`LocalMemoryReferences` 在许可根目录内重新读取引用并核对 SHA-256；空库返回空 ContextPack，
+确定性建模仍可继续。查询、命中、拒绝与耗时携带本次 turn ID，保留到事件与 RunManifest。
