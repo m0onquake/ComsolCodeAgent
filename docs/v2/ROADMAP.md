@@ -470,6 +470,9 @@ Kernel 保持领域中立。新鲜小尺寸 +Y 最小诊断与完整非 COMSOL �
 按诊断上限取消；该轮 0.003 N 仍失败，目标步和 D 未完成。
 随后策略 1.1.0 的全新诊断在 1 次自动修复中连续通过 0.002/0.003/0.004 N，
 约 413.20 s，8 solves，按上限取消；完整 0.2 N 与 D 门仍待验收。
+随后全新小尺寸 +Y/0.2 N 已完成 A–D 与工程预览门：31 solves、1 次真实自动修复、
+约 629.29 s，有目标应力/位移、同解原生图和 solved MPH。严格物理门未通过，未晋升记忆。
+P0 保持 `in_progress`，当前阻断项为中等规格 +X/-X/+Y/-Y 新鲜矩阵。
 证据见 [p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
 
 每个里程碑使用以下状态：`not_started`、`in_progress`、`blocked`、`complete`。完成时记录：

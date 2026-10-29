@@ -114,6 +114,13 @@ bce4fd27dcbe403fb225e5475f9cba39/v2_m8_web_e2e.json`。该失败证明方向性�
 不证明目标 0.2 N 或 D 验收。证据见
 [p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
 
+小尺寸完整目标随后通过：全新 +Y/0.2 N 完成 A/B/C/D、Geometry/Selection/Contact 和
+Engineering Preview；原路径 0.002 N 非收敛真实触发 1 次修复，31 solves，总耗时约
+629.29 s，0.6992 core-hour。目标应力 `424973.1102817132 Pa`、位移
+`1.5914695346005988e-5 m`，原生图/数值结果绑定 `v2_target_solution / solution 1`，
+solved MPH/PNG 的文件存在性和 SHA-256 已复核。严格物理门失败仍保留为 warning；
+该结果只证明工程预览与真实修复后的目标验收。中等规格四方向仍是 P0 阻断项。
+
 ```bash
 .venv/bin/python -m pytest tests/test_core.py -q
 .venv/bin/python -m pytest tests/test_bearing_domain.py -q

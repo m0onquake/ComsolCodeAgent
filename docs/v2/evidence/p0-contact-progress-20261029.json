@@ -93,9 +93,39 @@
     "modified_scope_ruff": "passed",
     "git_diff_check": "passed"
   },
+  "small_target_acceptance": {
+    "run_id": "p0.small-pos-y.f2452b33ce1042989e01a99b39212a97",
+    "fresh_real_comsol": true,
+    "builder_version": "1.1.0",
+    "solver_strategy_version": "1.1.0",
+    "acceptance_mode": "engineering_preview",
+    "engineering_preview_passed": true,
+    "strict_verified": false,
+    "promotion_eligible": false,
+    "evidence_path": "reports/v2_p0_progress_seed_20261029_target/small-pos-y/f2452b33ce1042989e01a99b39212a97/p0_case_evidence.json",
+    "evidence_sha256": "e07b4271853bb1ce13b27ea2df1e8c43d4371a4a0a3faf7d0aebbf5a63438364",
+    "elapsed_seconds": 629.2926927499939,
+    "core_hours": 0.6992141030555488,
+    "cores": 4,
+    "solve_count": 31,
+    "repair_count": 1,
+    "rollback_count": 0,
+    "target_load_n": 0.2,
+    "target_step_completed": true,
+    "stages": {"A": "passed", "B": "passed", "C": "passed", "D": "passed"},
+    "automatic_repair_trigger": "NON_CONVERGENCE at original 0.002 N",
+    "stress_pa": 424973.1102817132,
+    "displacement_m": 1.5914695346005988e-5,
+    "dataset": "v2_target_solution",
+    "solution_number": 1,
+    "native_plot_path": "reports/v2_p0_progress_seed_20261029_target/small-pos-y/f2452b33ce1042989e01a99b39212a97/native_audit/engineering_preview_target_0p2N_native_volume.png",
+    "native_plot_sha256": "7290cc9e5c6cfe6c33446f44ac206ba01b185ab9e7d27033c8d343467e7ff6f9",
+    "solved_mph_path": "reports/v2_p0_progress_seed_20261029_target/small-pos-y/f2452b33ce1042989e01a99b39212a97/artifacts/p0.small-pos-y.f2452b33ce1042989e01a99b39212a97.repair1.78413e47/p0-small-pos-y-f2452b33ce10/solved.mph",
+    "solved_mph_sha256": "494f5052fcfac9cb41f16fa0ace9f5868b2d86c3d43f7ad232ebbf8a3b76b40e",
+    "last_checkpoint_model_sha256": "ee11f1407325e04a2e9f3eacfb598815138a9e70a11d5bdaa78c4ce5576aebbc",
+    "reproduction_command": ".venv/bin/python scripts/run_v2_p0_contact_regression.py --case small-pos-y --output-root reports/v2_p0_progress_seed_20261029_target --cores 4 --timeout-seconds 5400 --comsol-version 6.2"
+  },
   "pending_gates": [
-    "fresh small +Y target 0.2 N with D native plot and solved MPH",
-    "fresh same-medium-model +X -X +Y -Y matrix",
-    "real automatic repair reaching target and selected acceptance gate"
+    "fresh same-medium-model +X -X +Y -Y matrix"
   ]
 }

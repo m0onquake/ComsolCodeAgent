@@ -87,6 +87,10 @@ provenance；这不使旧 COMSOL checkpoint 恢复相容性。
 首轮新鲜诊断已证明候选 2 从候选 1 的 0.002 N 可信进度恢复并达到 0.004 N；
 0.003 N 仍有非收敛，诊断按上限取消，未执行目标步 D。紧凑记录见
 [p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
+随后全新小尺寸 +Y/0.2 N 在 1 次真实自动修复后完成 A–D 和工程预览门，约 629.29 s、
+31 solves；最大应力 `424973.1103 Pa`、最大位移 `1.59147e-5 m`，数值/原生图共用
+`v2_target_solution / solution 1`，solved MPH 与原生图哈希已核对。严格 Physics 未通过，
+不晋升 VerifiedCase。P0 尚待中等规格四方向矩阵。
 
 五类 Auditor 独立注册：
 
