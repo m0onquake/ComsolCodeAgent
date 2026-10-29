@@ -58,6 +58,12 @@ class WorkflowBackend:
         self.outer_contact_scale = 1.0
         self.solve_error: Exception | None = None
         self.solve_failures_remaining = 0
+        self.configured_point_n = self.spec.target_radial_load_n
+        self.strategy_attempt = 0
+        self.attempt_solve_count = 0
+        self.fail_at_solve_by_attempt: dict[int, int] = {}
+        self.solve_trace: list[tuple[int, int, float]] = []
+        self.pointwise_continuation = False
 
     async def start(self) -> None:
         self.calls.append(("start", None))
@@ -108,11 +114,40 @@ class WorkflowBackend:
             self.spec = BearingSpec.model_validate(specification["requested"])
         elif extension_kind == "solver_strategy":
             attempt = int(specification["attempt"])
+            self.strategy_attempt = attempt
+            self.attempt_solve_count = 0
             return {
                 "attempt": attempt,
                 "initialization_solve_count": 1 if attempt == 1 else 0,
                 "adaptive_start_n": self.spec.target_radial_load_n * 0.01,
                 "refinement": max(0, attempt - 1),
+            }
+        elif capability == "bearing.dynamic-load-continuation" and self.pointwise_continuation:
+            if specification.get("operation") == "capture_progress_baseline":
+                return {"protected_state_sha256": "fixture-baseline"}
+            if specification.get("operation") == "verify_progress":
+                return {
+                    "observed_load_point_n": self.configured_point_n,
+                    "actual_load_point_matches": True,
+                    "stress_value": 1.0,
+                    "displacement_value": 1.0,
+                    "finite_stress": True,
+                    "finite_displacement": True,
+                    "protected_inputs_unchanged": True,
+                }
+            if "point_n" in specification:
+                self.configured_point_n = float(specification["point_n"])
+                return {"configured_point_n": self.configured_point_n}
+            last = specification.get("last_converged_n")
+            points = [0.01, 0.02, self.spec.target_radial_load_n]
+            if last is not None:
+                points = [point for point in points if point > float(last)]
+            return {
+                "execution_mode": "pointwise",
+                "load_points_n": points,
+                "point_timeout_seconds": 30.0,
+                "profile": "engineering_preview",
+                "effective_solver_relative_tolerance": 0.01,
             }
         return {"capability": capability, "pinned": True}
 
@@ -127,6 +162,13 @@ class WorkflowBackend:
 
     async def solve(self, model_name: str) -> dict[str, Any]:
         self.calls.append(("solve", model_name))
+        self.attempt_solve_count += 1
+        self.solve_trace.append(
+            (self.strategy_attempt, self.attempt_solve_count, self.configured_point_n)
+        )
+        if self.fail_at_solve_by_attempt.get(self.strategy_attempt) == self.attempt_solve_count:
+            self.fail_at_solve_by_attempt.pop(self.strategy_attempt)
+            raise RuntimeError("nonlinear solver did not converge")
         if self.solve_failures_remaining:
             self.solve_failures_remaining -= 1
             raise RuntimeError("nonlinear solver did not converge")
@@ -135,7 +177,10 @@ class WorkflowBackend:
         return {"converged": True}
 
     async def evaluate(self, model_name: str, expressions: tuple[str, ...]) -> dict[str, Any]:
-        return {expression: 1.0 for expression in expressions}
+        return {
+            expression: self.configured_point_n if expression == "radial_load" else 1.0
+            for expression in expressions
+        }
 
     async def export(self, model_name: str, target: Path) -> None:
         target.write_text("result\n", encoding="utf-8")
@@ -541,6 +586,88 @@ async def test_contact_strategy_is_bounded_to_three_attempts_with_rollback(
             "result_values",
             "audit_thresholds",
         }
+
+
+@pytest.mark.asyncio
+async def test_contact_strategy_promotes_trusted_progress_across_candidates(
+    tmp_path: Path,
+) -> None:
+    backend, snapshot = await _setup(tmp_path)
+    backend.pointwise_continuation = True
+    backend.fail_at_solve_by_attempt = {0: 1, 1: 2}
+    workflow = snapshot.resolve(
+        ExtensionKind.FUNCTION,
+        "bearing.workflow.execute",
+        ResolutionContext(domain="bearing"),
+    )[0]
+    workflow.failure_router = ObservationRepairRouter(
+        snapshot,
+        execution_context=RepairExecutionContext(
+            agent_version=snapshot.agent_version,
+            comsol_version=snapshot.comsol_version,
+            builder_versions={"bearing.cylindrical-roller.builder": "1.0.0"},
+            mandatory_gates=frozenset({"engineering_stress_preview"}),
+        ),
+        executor=BearingContactRepairExecutor(workflow.runtime, cores=4),
+    )
+    try:
+        goal = GoalSpec(
+            objective="reuse trusted progress across solver candidates",
+            constraints={"model_id": "bearing-progress-resume"},
+        )
+        planned = await _plan(snapshot, goal, None, _SPEC)
+        manifest = await AgentKernel(RegistryToolExecutor(snapshot)).run(
+            goal, planned.plan
+        )
+    finally:
+        await snapshot.close()
+
+    observation = manifest.action_records[0].observation
+    repair = observation.data["repair"]
+    histories = repair["verification_history"]
+    assert len(histories) >= 2, backend.solve_trace
+    first = histories[0]["data"]
+    second = histories[1]["data"]
+    assert first["progress_checkpoint"]
+    assert first["transaction_checkpoint"] != first["progress_checkpoint"]
+    first_runtime = first["runtime_result"]
+    second_runtime = second["runtime_result"]
+    last_progress_n = first_runtime["checkpoint"]["trust_evidence"]["load_point_n"]
+    second_points = second_runtime["data"]["continuation"]["load_points"]
+    assert second_points[0]["target_n"] > last_progress_n
+    assert second_runtime["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_failed_bounded_repairs_return_latest_failure_and_stop_raw_retry(
+    tmp_path: Path,
+) -> None:
+    backend, snapshot = await _setup(tmp_path)
+    backend.solve_failures_remaining = 8
+    workflow = snapshot.resolve(
+        ExtensionKind.FUNCTION, "bearing.workflow.execute", ResolutionContext(domain="bearing"),
+    )[0]
+    workflow.failure_router = ObservationRepairRouter(
+        snapshot,
+        execution_context=RepairExecutionContext(
+            agent_version=snapshot.agent_version, comsol_version=snapshot.comsol_version,
+            builder_versions={"bearing.cylindrical-roller.builder": "1.0.0"},
+            mandatory_gates=frozenset({"engineering_stress_preview"}),
+        ),
+        executor=BearingContactRepairExecutor(workflow.runtime, cores=4),
+    )
+    try:
+        goal = GoalSpec(objective="return latest repair failure")
+        planned = await _plan(snapshot, goal, None, _SPEC)
+        manifest = await AgentKernel(RegistryToolExecutor(snapshot)).run(goal, planned.plan)
+    finally:
+        await snapshot.close()
+    observation = manifest.action_records[0].observation
+    latest = observation.data["repair"]["verification_history"][-1]["data"]["runtime_result"]
+    assert observation.data["runtime"]["run_id"] == latest["run_id"]
+    assert observation.checkpoint == latest["checkpoint"]["manifest_path"]
+    assert observation.retryable is False
+    assert len(manifest.action_records) == 1
 
 
 @pytest.mark.asyncio

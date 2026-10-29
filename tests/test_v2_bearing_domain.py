@@ -32,7 +32,10 @@ from comsol_agent.v2.domains.bearing.geometry_contract import (
     audit_built_geometry,
 )
 from comsol_agent.v2.domains.bearing.results import evaluate_target_results
-from comsol_agent.v2.domains.bearing.solver import apply_solver_relative_tolerance
+from comsol_agent.v2.domains.bearing.solver import (
+    apply_solver_relative_tolerance,
+    bind_progress_initial_solution,
+)
 from comsol_agent.v2.domains.bearing.verified_asset import ASSET_SHA256, reviewed_asset_code
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
@@ -531,6 +534,91 @@ def test_target_results_bind_dataset_parameter_step_units_and_solution() -> None
     assert evidence["displacement"]["expression"] == "solid.disp/1[m]"
 
 
+@pytest.mark.parametrize("nonfinite", [float("nan"), float("inf"), -float("inf")])
+def test_target_results_reject_any_nonfinite_series_value(
+    monkeypatch: pytest.MonkeyPatch, nonfinite: float,
+) -> None:
+    original = _FakeNumerical.create
+
+    def create(self: _FakeNumerical, tag: str, kind: str) -> None:
+        original(self, tag, kind)
+        if kind == "MaxVolume":
+            self.nodes[tag].values[0] = nonfinite
+
+    monkeypatch.setattr(_FakeNumerical, "create", create)
+    with pytest.raises(RuntimeError, match="non-finite"):
+        evaluate_target_results(_FakeJavaModel(), dataset="dset7", target_load_n=1.0)
+
+
+def test_explicit_progress_seed_survives_source_clear_and_is_bounded() -> None:
+    class Node:
+        def __init__(self) -> None:
+            self.properties = {}
+
+        def set(self, name: str, value: object) -> None:
+            self.properties[name] = value
+
+        def getString(self, name: str) -> str:  # noqa: N802
+            return str(self.properties[name])
+
+    class Solution:
+        def __init__(self, owner: object, values: list[float]) -> None:
+            self.owner = owner
+            self.values = values
+            self.variables = Node()
+
+        def isEmpty(self) -> bool:  # noqa: N802
+            return not self.values
+
+        def copySolution(self, tag: str) -> None:  # noqa: N802
+            self.owner.solutions[tag] = Solution(self.owner, list(self.values))
+
+        def feature(self, tag: str) -> Node:
+            assert tag == "v1"
+            return self.variables
+
+    class Java:
+        def __init__(self) -> None:
+            self.solutions = {"sol1": Solution(self, [0.002])}
+            self.stationary = Node()
+
+        def sol(self, tag: str) -> Solution:
+            return self.solutions[tag]
+
+        def study(self, tag: str) -> object:
+            assert tag == "std1"
+            return SimpleNamespace(feature=lambda feature: self.stationary)
+
+    java = Java()
+    evidence = bind_progress_initial_solution(java)
+    java.sol("sol1").values.clear()
+    assert java.sol(evidence["seed_solver"]).values == [0.002]
+    assert java.stationary.properties["initsol"] == evidence["seed_solver"]
+    assert java.sol("sol1").variables.properties == {
+        "initmethod": "sol", "initsol": "v2_progress_seed", "solnum": "last",
+    }
+    with pytest.raises(RuntimeError, match="no converged solution data"):
+        bind_progress_initial_solution(java)
+    java.sol("sol1").values = [0.003]
+    bind_progress_initial_solution(java)
+    assert set(java.solutions) == {"sol1", "v2_progress_seed"}
+    assert java.sol("v2_progress_seed").values == [0.003]
+
+
+def test_progress_snapshot_converts_native_scalar_subclasses_for_process_rpc() -> None:
+    import pickle
+
+    from comsol_agent.v2.domains.bearing.progress import _json_value
+
+    class NativeScalar(int):
+        def __reduce_ex__(self, protocol: int) -> object:
+            raise TypeError("Class type incorrect")
+
+    value = _json_value({"geometry": [NativeScalar(1)]})
+    assert pickle.loads(pickle.dumps(value)) == {"geometry": [1]}
+    assert type(value["geometry"][0]) is int
+
+
 class _FakeFeatureOwner:
     def __init__(self) -> None:
         self.nodes: dict[str, _FakeNode] = {}
@@ -706,6 +794,40 @@ def test_engineering_preview_uses_sparse_pointwise_plan_and_preview_tolerance() 
         },
     )
     assert mph_model.java.solutions["sol1"].stationary.properties["stol"] == 1.0e-2
+
+
+def test_failed_interval_refinement_does_not_jump_past_failed_load() -> None:
+    spec = variant(target_radial_load_n=0.2)
+    plan = build_continuation(
+        spec, profile="engineering_preview", refinement=1,
+        last_converged_n=0.002, failure_interval_upper_n=0.003,
+        failure_interval_substeps=4,
+    )
+    assert plan.load_points_n[:4] == pytest.approx((0.00225, 0.0025, 0.00275, 0.003))
+    assert plan.load_points_n[-1] == 0.2
+    assert plan.max_solves <= 32
+
+
+def test_registered_contact_strategy_executes_typed_manifest_initialization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    strategy = next(
+        extension for extension in bearing_extensions()
+        if extension.manifest.id == "bearing.contact-nonconvergence"
+    )
+    monkeypatch.setattr(strategy, "_micro_preload", lambda handle, spec: {
+        "initialization_solve_count": 1,
+        "adaptive_start_n": 0.0002,
+    })
+    handle = SimpleNamespace(mph_model=_FakeMphModel(), is_modified=False)
+    first = strategy.execute_model(handle, {"spec": spec_input(BearingSpec()), "attempt": 1})
+    assert first["continuation_options"]["seed_previous_solution"] is True
+    assert first["continuation_options"]["initialization_seed_available"] is True
+    second = strategy.execute_model(handle, {
+        "spec": spec_input(BearingSpec()), "attempt": 2, "failed_point_n": 0.003,
+    })
+    assert second["continuation_options"]["failure_interval_upper_n"] == 0.003
+    assert second["continuation_options"]["failure_interval_substeps"] == 4
 
 
 def test_engineering_preview_collector_does_not_enter_legacy_strict_resolve(
@@ -1051,7 +1173,7 @@ async def test_manifest_discovery_loads_complete_plugin_without_kernel_edits() -
     async with selected.snapshot() as snapshot:
         assert snapshot.versions["bearing.cylindrical-roller.builder"] == "1.1.0"
         assert snapshot.versions["bearing.cylindrical-roller.skill"] == "1.1.0"
-        assert snapshot.versions["bearing.contact-nonconvergence"] == "1.0.0"
+        assert snapshot.versions["bearing.contact-nonconvergence"] == "1.1.0"
 
 
 def test_kernel_stays_domain_neutral() -> None:

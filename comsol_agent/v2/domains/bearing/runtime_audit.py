@@ -171,8 +171,17 @@ class ReviewedStrictAuditCollector:
             except Exception as error:
                 pairs[tag] = {"error": str(error)}
 
-        dataset_tags = [str(value) for value in java.result().dataset().tags()]
-        dataset = dataset_tags[-1] if dataset_tags else "dset2"
+        # Recovery may create data-only seed solutions. The legacy plot adapter
+        # uses the last dataset, so append one explicitly bound to the actual
+        # continuation solver and use that same dataset for numerical results.
+        datasets = java.result().dataset()
+        dataset = "v2_target_solution"
+        if dataset in [str(value) for value in datasets.tags()]:
+            datasets.remove(dataset)
+        datasets.create(dataset, "Solution")
+        java.result().dataset(dataset).set("solution", "sol1")
+        if str(java.result().dataset(dataset).getString("solution")) != "sol1":
+            raise RuntimeError("target dataset is not bound to continuation solution sol1")
         target_results = evaluate_target_results(
             java,
             dataset=dataset,

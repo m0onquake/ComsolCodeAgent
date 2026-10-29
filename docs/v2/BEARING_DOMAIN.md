@@ -78,6 +78,16 @@ provenance；这不使旧 COMSOL checkpoint 恢复相容性。
 
 ## 4. Auditor
 
+2026-10-29 的 P0 进度恢复加固增加事务/进度检查点语义。每个成功载荷点通过
+`bearing.progress-trust@1.0.0` 校验实际 geometry/material/pair/载荷表达式指纹、
+`solid.mises/1[Pa]`、`solid.disp/1[m]` 及对应 dataset/solution 后，才可作为下一
+修复候选起点；恢复 C 时保留网格。进度不代表 engineering_preview 或 strict_verified。
+小尺寸目标步和四方向矩阵仍待真实验收，P0 保持未完成。见
+[ADR 0013](adr/0013-trusted-progress-and-repair-transactions.md)。
+首轮新鲜诊断已证明候选 2 从候选 1 的 0.002 N 可信进度恢复并达到 0.004 N；
+0.003 N 仍有非收敛，诊断按上限取消，未执行目标步 D。紧凑记录见
+[p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
+
 五类 Auditor 独立注册：
 
 - Geometry：滚道/滚子/游隙闭合、环厚、周向不重叠、保持架轴向包络、兜孔空隙和端环连通性；

@@ -73,3 +73,36 @@ def _read_numeric_property(node: Any, name: str) -> float | None:
         except Exception:
             continue
     return None
+
+
+def bind_progress_initial_solution(java_model: Any) -> dict[str, Any]:
+    """Copy sol1 data before another run clears it and bind both init layers.
+
+    COMSOL 6.2 API: SolverSequence.copySolution copies data only. The fixed
+    seed tag bounds model growth across all continuation points.
+    """
+    source = java_model.sol("sol1")
+    if source.isEmpty():
+        raise RuntimeError("progress initial solution has no converged solution data")
+    seed = "v2_progress_seed"
+    source.copySolution(seed)
+    if java_model.sol(seed).isEmpty():
+        raise RuntimeError("progress initial solution copy is empty")
+    study = java_model.study("std1").feature("stat")
+    study.set("useinitsol", True)
+    study.set("initmethod", "sol")
+    study.set("initsol", seed)
+    study.set("solnum", "last")
+    variables = source.feature("v1")
+    for name, value in (("initmethod", "sol"), ("initsol", seed), ("solnum", "last")):
+        variables.set(name, value)
+        if str(variables.getString(name)) != value:
+            raise RuntimeError(f"progress initial solution read-back mismatch: {name}")
+    return {
+        "source_solver": "sol1",
+        "seed_solver": seed,
+        "initmethod": str(variables.getString("initmethod")),
+        "initsol": str(variables.getString("initsol")),
+        "solnum": str(variables.getString("solnum")),
+        "source": "java:SolverSequence.copySolution+Variables.set+readback",
+    }

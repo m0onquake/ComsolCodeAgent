@@ -270,11 +270,15 @@ class BearingWorkflowTool:
             repair_info["initial_runtime_result"] = result.model_dump(mode="json")
             verification = repair_info.get("verification") or {}
             recovered = (verification.get("data") or {}).get("runtime_result")
-            if (
-                (repair_info.get("result") or {}).get("status") == "completed"
-                and recovered is not None
-            ):
-                result = RuntimeResult.model_validate(recovered)
+            if recovered is not None:
+                recovered_result = RuntimeResult.model_validate(recovered)
+                if (
+                    (repair_info.get("result") or {}).get("status") == "completed"
+                    or not recovered_result.success
+                ):
+                    # Even a failed/cancelled repair may retain newer trusted
+                    # progress. Expose its failure and checkpoint to callers.
+                    result = recovered_result
         audits = (
             await self._audits(
                 request.requested,
@@ -425,7 +429,9 @@ class BearingWorkflowTool:
             artifacts=artifacts or [],
             audits=list(data.audits.values()),
             error_class=error_class,
-            retryable=bool((runtime_failure or {}).get("retryable", False)),
+            retryable=bool(
+                not data.repair and (runtime_failure or {}).get("retryable", False)
+            ),
             checkpoint=checkpoint,
             duration_ms=(monotonic() - started) * 1000,
             source=SourceRef(

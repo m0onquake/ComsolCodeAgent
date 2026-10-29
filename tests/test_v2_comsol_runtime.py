@@ -210,6 +210,15 @@ def test_runtime_contracts_are_strict_and_publish_json_schema() -> None:
     assert RuntimeOperation.EXECUTE_REGISTERED.value == "execute_registered"
 
 
+def test_implementation_errors_in_c_are_not_solver_nonconvergence() -> None:
+    failure = classify_backend_error(
+        AttributeError("manifest dictionary has no initialization attribute"), RuntimeStage.SOLVE,
+    )
+    assert failure.error_class == ErrorClass.API_CODE
+    assert failure.code == "COMSOL_API_ERROR"
+    assert failure.retryable is False
+
+
 def test_known_api_error_is_classified_with_original_cause_chain() -> None:
     root = FakeFlError("Unknown feature: sel_missing")
     try:
@@ -307,8 +316,17 @@ async def test_stage_b_checkpoint_resumes_stage_c_without_rebuild(tmp_path: Path
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_evidence", [
+    None,
+    {"stress_value": float("nan")},
+    {"displacement_value": float("inf")},
+    {"observed_load_point_n": 0.099},
+    {"protected_inputs_unchanged": False},
+    {"finite_stress": False},
+])
 async def test_pointwise_continuation_records_each_point_and_resumes_latest_c(
     tmp_path: Path,
+    invalid_evidence: dict[str, Any] | None,
 ) -> None:
     class PointwiseBackend(FakeBackend):
         def __init__(self) -> None:
@@ -334,6 +352,19 @@ async def test_pointwise_continuation_records_each_point_and_resumes_latest_c(
                     capability,
                     specification,
                 )
+            if specification.get("operation") == "capture_progress_baseline":
+                return {"protected_state_sha256": "fixture-baseline"}
+            if specification.get("operation") == "verify_progress":
+                return {
+                    "observed_load_point_n": self.configured_points[-1],
+                    "actual_load_point_matches": True,
+                    "stress_value": 1.0,
+                    "displacement_value": 1.0,
+                    "finite_stress": True,
+                    "finite_displacement": True,
+                    "protected_inputs_unchanged": True,
+                    **(invalid_evidence or {}),
+                }
             if "point_n" not in specification:
                 last = specification.get("last_converged_n")
                 points = [0.1, 0.2] if last is None else [0.2]
@@ -355,6 +386,16 @@ async def test_pointwise_continuation_records_each_point_and_resumes_latest_c(
                 raise RuntimeError("nonlinear solver did not converge")
             return {"converged": True, "point_n": point}
 
+        async def evaluate(
+            self, model_name: str, expressions: tuple[str, ...]
+        ) -> dict[str, Any]:
+            return {
+                expression: (
+                    self.configured_points[-1] if expression == "radial_load" else 1.0
+                )
+                for expression in expressions
+            }
+
     backend = PointwiseBackend()
     service, _ = runtime(tmp_path, backend)
     extension_versions = {
@@ -370,9 +411,17 @@ async def test_pointwise_continuation_records_each_point_and_resumes_latest_c(
     )
     failed = await service.run(request, CancellationToken())
     assert failed.failure is not None
+    if invalid_evidence is not None:
+        assert failed.checkpoint is not None
+        assert failed.checkpoint.stage == RuntimeStage.BUILD
+        assert backend.configured_points == [0.1]
+        assert failed.data["continuation"]["load_points"][0]["status"] == "failed"
+        return
     assert failed.failure.code == "NON_CONVERGENCE"
     assert failed.checkpoint is not None
     assert failed.checkpoint.stage == RuntimeStage.SOLVE
+    assert failed.checkpoint.checkpoint_kind == "progress_checkpoint"
+    assert failed.checkpoint.trust_evidence["actual_load_point_matches"] is True
     assert failed.checkpoint.model_summary["continuation"]["last_converged_n"] == 0.1
     points = failed.data["continuation"]["load_points"]
     assert [item["status"] for item in points] == ["passed", "failed"]
@@ -393,6 +442,29 @@ async def test_pointwise_continuation_records_each_point_and_resumes_latest_c(
     assert resumed.stage_records[RuntimeStage.BUILD].state == StageState.SKIPPED
     assert resumed.data["continuation"]["load_points"][0]["target_n"] == 0.2
     assert backend.build_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_legacy_b_can_resume_but_untrusted_legacy_c_is_rejected(tmp_path: Path) -> None:
+    service, backend = runtime(tmp_path)
+    first = await service.run(run_request(), CancellationToken())
+    assert first.checkpoint is not None
+    legacy_b = service.artifacts.persist_checkpoint(first.checkpoint.model_copy(update={
+        "runtime_version": "0.5.0",
+    }))
+    resumed = await service.restore_checkpoint(run_request(
+        run_id="legacy-b", resume_checkpoint=legacy_b.manifest_path,
+    ))
+    assert resumed.stage == RuntimeStage.BUILD
+    legacy_c = service.artifacts.persist_checkpoint(legacy_b.model_copy(update={
+        "stage": RuntimeStage.SOLVE,
+        "checkpoint_id": "legacy-c-untrusted",
+    }))
+    with pytest.raises(CheckpointCompatibilityError, match="no progress trust"):
+        await service.restore_checkpoint(run_request(
+            run_id="legacy-c", resume_checkpoint=legacy_c.manifest_path,
+        ))
+    assert backend.solve_calls == 1
 
 
 @pytest.mark.asyncio

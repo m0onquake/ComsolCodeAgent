@@ -227,6 +227,7 @@ def bearing_extensions() -> list[Any]:
             "bearing contact nonconvergence."
         ),
         comsol="solve",
+        version="1.1.0",
         requires=[
             {"kind": "builder", "capability": "bearing.cylindrical-roller.build"},
             {
@@ -251,11 +252,13 @@ def bearing_extensions() -> list[Any]:
                 ],
             },
             "continuation": {
+                "failure_interval_substeps": 4,
                 "pointwise": True,
                 "shrink_on_failure": True,
                 "checkpoint_each_success": True,
             },
             "initialization": {
+                "explicit_progress_seed": True,
                 "method": "displacement_controlled_micro_preload",
                 "reaction_driven_force_start": True,
                 "orthogonal_guidance_n_per_m3": {

@@ -18,6 +18,7 @@ from comsol_agent.v2.repair import (
     ErrorCode,
     RepairCandidate,
     RepairKind,
+    SolverStrategyContract,
 )
 
 from .models import BearingSpec, LoadDirection
@@ -29,7 +30,9 @@ class BearingContactNonconvergenceStrategy:
 
     def __init__(self, manifest: ExtensionManifest) -> None:
         self.manifest = manifest
-        self.solver_contract = manifest.solver_strategy_contract
+        self.solver_contract = SolverStrategyContract.model_validate(
+            manifest.solver_strategy_contract
+        )
         self.active = False
         self._proposal_counts: dict[str, int] = {}
 
@@ -119,7 +122,7 @@ class BearingContactNonconvergenceStrategy:
             permissions=frozenset({"comsol:solve"}),
             verifier="bearing.selected-acceptance.verify",
             payload=payload,
-            provenance="bearing.contact-nonconvergence@1.0.0",
+            provenance=f"{self.manifest.id}@{self.manifest.version}",
             required_gates=frozenset({"solve", "selected_acceptance_gate"}),
         )
 
@@ -163,8 +166,21 @@ class BearingContactNonconvergenceStrategy:
                     }
                 )
         evidence["solver_relative_tolerance_bindings"] = list(
-            apply_solver_relative_tolerance(handle.mph_model.java, 1.0e-2)
+            apply_solver_relative_tolerance(handle.mph_model.java, 1.0e-2, solution_tag="sol1")
         )
+        evidence["continuation_options"] = {
+            "seed_previous_solution": bool(
+                self.solver_contract.initialization.get("explicit_progress_seed", False)
+            ),
+            "initialization_seed_available": evidence["initialization_solve_count"] > 0,
+        }
+        if attempt >= 2 and specification.get("failed_point_n") is not None:
+            evidence["continuation_options"].update({
+                "failure_interval_upper_n": specification["failed_point_n"],
+                "failure_interval_substeps": int(
+                    self.solver_contract.continuation.get("failure_interval_substeps", 4)
+                ),
+            })
         handle.is_modified = True
         return evidence
 
@@ -230,6 +246,8 @@ class BearingContactNonconvergenceStrategy:
         java = handle.mph_model.java
         changes: list[dict[str, Any]] = []
         for solution_tag in [str(value) for value in list(java.sol().tags())]:
+            if solution_tag == "v2_progress_seed":
+                continue
             stationary = java.sol(solution_tag).feature("s1")
             children = [str(value) for value in list(stationary.feature().tags())]
             if "se1" in children:

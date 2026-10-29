@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -19,6 +20,13 @@ class RuntimeStage(StrEnum):
     BUILD = "B_build"
     SOLVE = "C_solve"
     RESULTS_AUDIT = "D_results_audit"
+
+
+class CheckpointKind(StrEnum):
+    """The recovery responsibility carried by a persisted model snapshot."""
+
+    TRANSACTION = "transaction_checkpoint"
+    PROGRESS = "progress_checkpoint"
 
 
 class StageState(StrEnum):
@@ -136,16 +144,12 @@ class RuntimeRunRequest(ModelRequestBase):
     specification: dict[str, Any] = Field(default_factory=dict)
     previous_parameters: dict[str, str] | None = None
     previous_specification: dict[str, Any] | None = None
-    override_extension_id: str | None = Field(
-        default=None, pattern=r"^[a-z0-9][a-z0-9_.-]*$"
-    )
+    override_extension_id: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_.-]*$")
     override_extension_capability: str | None = None
     override_extension_version: str | None = Field(
         default=None, pattern=r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$"
     )
-    continuation_extension_id: str | None = Field(
-        default=None, pattern=r"^[a-z0-9][a-z0-9_.-]*$"
-    )
+    continuation_extension_id: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_.-]*$")
     continuation_extension_capability: str | None = None
     continuation_extension_version: str | None = Field(
         default=None, pattern=r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$"
@@ -159,7 +163,9 @@ class RuntimeRunRequest(ModelRequestBase):
         default=None, pattern=r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$"
     )
     solver_strategy_options: dict[str, Any] = Field(default_factory=dict)
+    solver_strategy_initialization_solves: int = Field(default=0, ge=0, le=8)
     expressions: tuple[str, ...] = Field(default_factory=tuple)
+    max_solve_attempts: int | None = Field(default=None, ge=1)
     timeout_seconds: float = Field(default=3600.0, gt=0, le=86400)
     resume_checkpoint: str | None = None
 
@@ -203,8 +209,10 @@ class RuntimeRunRequest(ModelRequestBase):
             != self.solver_strategy_extension_version
         ):
             raise ValueError("solver strategy version must match the pinned extension snapshot")
-        if self.resume_checkpoint and self.override_extension_id and (
-            self.previous_specification is None or self.previous_parameters is None
+        if (
+            self.resume_checkpoint
+            and self.override_extension_id
+            and (self.previous_specification is None or self.previous_parameters is None)
         ):
             raise ValueError("override resume requires full previous specification and parameters")
         return self
@@ -310,6 +318,8 @@ class Checkpoint(ContractModel):
     schema_version: str = RUNTIME_SCHEMA_VERSION
     checkpoint_id: str
     stage: RuntimeStage
+    checkpoint_kind: CheckpointKind = CheckpointKind.TRANSACTION
+    trust_evidence: dict[str, Any] = Field(default_factory=dict)
     artifact: RuntimeArtifact
     manifest_path: str
     runtime_version: str
@@ -324,6 +334,49 @@ class Checkpoint(ContractModel):
     model_summary: dict[str, Any]
     model_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     provenance: RuntimeProvenance
+
+    @model_validator(mode="after")
+    def progress_checkpoint_is_explicitly_trusted(self) -> Checkpoint:
+        if self.checkpoint_kind != CheckpointKind.PROGRESS:
+            return self
+        required = (
+            "solve_converged",
+            "actual_load_point_matches",
+            "finite_stress",
+            "finite_displacement",
+            "builder_compatible",
+            "strategy_compatible",
+            "protected_inputs_unchanged",
+        )
+        if any(self.trust_evidence.get(name) is not True for name in required):
+            raise ValueError("progress checkpoint is missing a required trust gate")
+        load_point = self.trust_evidence.get("load_point_n")
+        if (
+            self.stage != RuntimeStage.SOLVE
+            or isinstance(load_point, bool)
+            or not isinstance(load_point, (int, float))
+            or not math.isfinite(load_point)
+            or load_point <= 0
+        ):
+            raise ValueError(
+                "progress checkpoint requires C stage and a finite positive load point"
+            )
+        for name in ("stress_value", "displacement_value", "observed_load_point_n"):
+            value = self.trust_evidence.get(name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"progress checkpoint requires finite {name}")
+        if not math.isclose(
+            self.trust_evidence["observed_load_point_n"],
+            load_point,
+            rel_tol=1e-9,
+            abs_tol=1e-12,
+        ):
+            raise ValueError("progress checkpoint actual load does not match declared point")
+        return self
 
 
 class RuntimeResult(ContractModel):

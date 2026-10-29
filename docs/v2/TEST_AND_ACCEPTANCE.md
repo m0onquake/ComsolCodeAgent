@@ -93,6 +93,27 @@ bce4fd27dcbe403fb225e5475f9cba39/v2_m8_web_e2e.json`。该失败证明方向性�
 
 ## 3. 常用本地命令
 
+### P0 可信进度补充门
+
+事务 checkpoint、已验证 progress checkpoint 和最后尝试点必须分别可追踪。
+下一修复候选应从最新相容可信进度加载；NaN/Inf、错误实际载荷、受保护输入变化、
+保存失败或缺少可信门时，均不得晋升。旧 B 兼容、旧未验证 C 拒绝必须有合同测试。
+
+最小新鲜诊断命令（目标规格仍为 0.2 N，达到 0.004 N 后取消，不计为最终成功）：
+
+```bash
+.venv/bin/python scripts/run_v2_p0_contact_regression.py --case small-pos-y --output-root reports/v2_p0_progress_20261029_diagnostic --cores 4 --timeout-seconds 5400 --comsol-version 6.2 --diagnostic-stop-after-n 0.004
+```
+
+完整目标与四方向矩阵必须另行运行，诊断或部分收敛不能替代 P0 的最终验收。
+
+2026-10-29：完整非 COMSOL 测试 456 passed，1 个既有 Starlette/httpx warning；
+修改范围 Ruff 与 `git diff --check` 通过。策略 1.1.0 的新鲜诊断由原始 0.002 N 非收敛
+自动进入修复，依次通过 0.0002/0.001/0.002/0.003/0.004 N 后按诊断上限取消。
+共 8 solves、1 repair、1 rollback，约 413.20 s；这只证明最小区间与初值继承，
+不证明目标 0.2 N 或 D 验收。证据见
+[p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
+
 ```bash
 .venv/bin/python -m pytest tests/test_core.py -q
 .venv/bin/python -m pytest tests/test_bearing_domain.py -q

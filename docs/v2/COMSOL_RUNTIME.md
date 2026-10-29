@@ -86,6 +86,19 @@ MCP adapter 将 Kernel 传入的同一 `CancellationToken` 传递到 Runtime/Wor
 检查点记录 schema/runtime、COMSOL、MPh/backend、Builder、完整扩展快照、输入摘要、模型摘要、
 模型内容 SHA-256 和 provenance。manifest 损坏、模型哈希错误或任一兼容字段不匹配均拒绝恢复。
 
+### 5.1 事务检查点与可信进度（Runtime 0.6.0）
+
+`checkpoint_kind=transaction_checkpoint` 表示候选的安全事务恢复点；
+`progress_checkpoint` 表示成功持久化且通过最小可信门的 C 载荷进度。
+进度门要求收敛、实际载荷正确、应力/位移有限、保护输入不变和 Builder/strategy 兼容。
+领域取数由固定快照中 continuation extension 的 `capture_progress_baseline` 和
+`verify_progress` 操作完成，Runtime 不包含轴承表达式或几何规则。
+
+失败候选的事务恢复与下一候选选用较高可信进度分别记录；未验证或保存失败的点不会
+更新最后可信载荷。旧 0.5.0 B checkpoint 保留原兼容门，旧 C 因缺少可信证据拒绝自动恢复。
+每点 running/passed 事件仍处于 C running 状态，不表示目标求解已完成。
+决策见 [ADR 0013](adr/0013-trusted-progress-and-repair-transactions.md)。
+
 ## 6. 执行流程
 
 1. 申请模型锁和资源预算；

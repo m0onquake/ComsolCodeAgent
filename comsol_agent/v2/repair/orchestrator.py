@@ -214,6 +214,7 @@ class RepairOrchestrator:
                     if not checkpoint:
                         raise ValueError("executor returned an empty checkpoint reference")
                     attempt.checkpoint = checkpoint
+                    limits = limits.model_copy(update={"required_checkpoint": checkpoint})
                     self._trace(
                         trace,
                         "checkpoint",

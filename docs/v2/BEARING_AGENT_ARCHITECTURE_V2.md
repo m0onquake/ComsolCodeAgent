@@ -209,7 +209,9 @@ Diagnosis → manifest SolverStrategy → checkpoint
           → target solve → selected audit → commit or rollback
 ```
 
-当前 `bearing.contact-nonconvergence@1.0.0` 作为首个实现继续使用。后续策略选择应综合错误 fingerprint、当前载荷点和历史 RepairCase 成功率，而不是依赖 Kernel 中的条件分支。
+`bearing.contact-nonconvergence@1.0.0` 是兼容基线；`1.1.0` 在此基础上增加可信进度恢复、
+显式收敛解初值继承与失败区间细分，仍通过 manifest Solver Strategy 注册。
+后续策略选择应综合错误 fingerprint、当前载荷点和历史 RepairCase 成功率，而不是依赖 Kernel 中的条件分支。
 
 ## 8. 审计与记忆闭环
 

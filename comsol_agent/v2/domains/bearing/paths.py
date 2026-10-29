@@ -6,7 +6,8 @@ from typing import Any
 
 from .continuation import ContinuationPlan, ContinuationProfile, build_continuation
 from .models import BearingChangeSet, BearingSpec, ChangeRoute, classify_changes
-from .solver import apply_solver_relative_tolerance
+from .progress import capture_progress_baseline, verify_progress
+from .solver import apply_solver_relative_tolerance, bind_progress_initial_solution
 
 
 class ParameterOverridePath:
@@ -95,6 +96,14 @@ class DynamicLoadContinuation:
 
     def execute_model(self, handle: Any, specification: dict[str, Any]) -> dict[str, Any]:
         spec = BearingSpec.model_validate(specification["spec"])
+        operation = specification.get("operation")
+        if operation == "capture_progress_baseline":
+            return capture_progress_baseline(handle, spec)
+        if operation == "verify_progress":
+            return verify_progress(
+                handle, spec, point_n=float(specification["point_n"]),
+                baseline=specification["baseline"],
+            )
         continuation = self.plan(
             spec,
             last_converged_n=specification.get("last_converged_n"),
@@ -104,7 +113,13 @@ class DynamicLoadContinuation:
         )
         refinement = int(specification.get("refinement", 0))
         adaptive_start_n = specification.get("adaptive_start_n")
-        if refinement or adaptive_start_n is not None:
+        failure_upper = specification.get("failure_interval_upper_n")
+        last_converged = specification.get("last_converged_n")
+        if failure_upper is not None and last_converged is not None and (
+            float(last_converged) >= float(failure_upper)
+        ):
+            failure_upper = None
+        if refinement or adaptive_start_n is not None or failure_upper is not None:
             continuation = build_continuation(
                 spec,
                 last_converged_n=specification.get("last_converged_n"),
@@ -113,6 +128,8 @@ class DynamicLoadContinuation:
                 ),
                 refinement=refinement,
                 adaptive_start_n=adaptive_start_n,
+                failure_interval_upper_n=failure_upper,
+                failure_interval_substeps=int(specification.get("failure_interval_substeps", 4)),
             )
         point_n = specification.get("point_n")
         if point_n is None:
@@ -137,14 +154,22 @@ class DynamicLoadContinuation:
         stat.set("pcontinuationmode", "manual")
         stat.set("pcontinuation", "radial_load")
         stat.set("preusesol", "yes")
+        initialization = None
+        if specification.get("seed_previous_solution") and (
+            specification.get("last_converged_n") is not None
+            or specification.get("initialization_seed_available")
+        ):
+            initialization = bind_progress_initial_solution(handle.mph_model.java)
         bindings = apply_solver_relative_tolerance(
             handle.mph_model.java,
             continuation.effective_solver_relative_tolerance,
+            solution_tag="sol1",
         )
         handle.is_modified = True
         return {
             **continuation.model_dump(mode="json"),
             "configured_point_n": point_n,
+            "initial_solution": initialization,
             "solver_relative_tolerance_bindings": list(bindings),
         }
 

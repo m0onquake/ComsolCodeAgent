@@ -87,6 +87,8 @@ def classify_backend_error(
         error_class, code, retryable = ErrorClass.API_CODE, "INVALID_PROPERTY", True
     elif "overload" in text or "typeerror" in exception_names:
         error_class, code, retryable = ErrorClass.API_CODE, "INVALID_OVERLOAD", True
+    elif "attributeerror" in exception_names or "validationerror" in exception_names:
+        error_class, code, retryable = ErrorClass.API_CODE, "COMSOL_API_ERROR", False
     elif "empty selection" in text:
         error_class, code, retryable = ErrorClass.API_CODE, "EMPTY_SELECTION", True
     elif "entity dimension" in text or "dimension mismatch" in text:

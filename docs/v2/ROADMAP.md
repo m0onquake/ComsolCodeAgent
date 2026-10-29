@@ -461,6 +461,17 @@ verified memory 的 Definition of Done；它们仍要求 `strict_verified`。
 
 ## 3. 状态维护
 
+2026-10-29 P0 可信进度恢复加固正在进行：增加 transaction/progress checkpoint
+合同、注册 continuation 的逐点最小可信门及跨候选恢复；实际事务路径绑定到 Repair limits。
+Kernel 保持领域中立。新鲜小尺寸 +Y 最小诊断与完整非 COMSOL 回归独立记录，
+0.2 N 目标步、四方向矩阵和真实修复后最终验收齐备前，P0/M9 继续保持 `in_progress`。
+恢复语义与旧 B/C 兼容策略见 [ADR 0013](adr/0013-trusted-progress-and-repair-transactions.md)。
+首轮新鲜诊断：8 solves、2 repairs、2 rollbacks，跨候选从 0.002 N 恢复到 0.004 N 后
+按诊断上限取消；该轮 0.003 N 仍失败，目标步和 D 未完成。
+随后策略 1.1.0 的全新诊断在 1 次自动修复中连续通过 0.002/0.003/0.004 N，
+约 413.20 s，8 solves，按上限取消；完整 0.2 N 与 D 门仍待验收。
+证据见 [p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
+
 每个里程碑使用以下状态：`not_started`、`in_progress`、`blocked`、`complete`。完成时记录：
 
 - commit；

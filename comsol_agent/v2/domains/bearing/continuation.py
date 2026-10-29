@@ -49,6 +49,8 @@ def build_continuation(
     profile: ContinuationProfile | str = ContinuationProfile.STRICT_VERIFIED,
     refinement: int = 0,
     adaptive_start_n: float | None = None,
+    failure_interval_upper_n: float | None = None,
+    failure_interval_substeps: int = 4,
 ) -> ContinuationPlan:
     profile = ContinuationProfile(profile)
     target = spec.target_radial_load_n
@@ -123,6 +125,19 @@ def build_continuation(
     if adaptive_start_n is not None:
         values = [value for value in values if value >= adaptive_start_n]
     values.append(target)
+    if failure_interval_upper_n is not None:
+        if (
+            last_converged_n is None
+            or not math.isfinite(failure_interval_upper_n)
+            or not last_converged_n < failure_interval_upper_n <= target
+            or not 2 <= failure_interval_substeps <= 8
+        ):
+            raise ValueError("invalid trusted-progress to failed-point refinement interval")
+        width = failure_interval_upper_n - last_converged_n
+        values.extend(
+            last_converged_n + width * index / failure_interval_substeps
+            for index in range(1, failure_interval_substeps + 1)
+        )
     if last_converged_n and math.isfinite(last_converged_n) and last_converged_n > 0:
         values = [value for value in values if value > last_converged_n]
     values = sorted(set(float(value) for value in values))

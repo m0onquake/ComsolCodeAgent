@@ -45,6 +45,7 @@ from comsol_agent.v2.runtime.comsol import (
     ComsolRuntime,
     ProcessComsolBackendProxy,
     RecyclableProcessWorkerExecutor,
+    RuntimeStageEvent,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -148,6 +149,11 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
     run_id = f"p0.{case_name}.{run_token}"
     case_root = Path(arguments.output_root).resolve() / case_name / run_token
     case_root.mkdir(parents=True, exist_ok=False)
+    source_hashes = {
+        str(path.relative_to(PROJECT_ROOT)): _sha256(path)
+        for path in sorted((PROJECT_ROOT / "comsol_agent" / "v2").rglob("*"))
+        if path.is_file() and path.suffix in {".py", ".yaml"}
+    }
     audit_root = case_root / "native_audit"
     registry = _registry(arguments.comsol_version)
     for extension in bearing_extensions():
@@ -173,10 +179,38 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
             hard_cancel=True,
         ),
     )
+    cancellation = CancellationToken()
+
+    def stage_sink(event: RuntimeStageEvent) -> None:
+        point = event.record.detail.get("load_point")
+        update = {
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "run_id": event.run_id,
+            "stage": event.record.stage.value,
+            "state": event.record.state.value,
+            "load_point": point,
+        }
+        print(json.dumps({
+            **update,
+            "load_point": {
+                name: point.get(name)
+                for name in ("target_n", "status", "elapsed_seconds", "error")
+            } if point else None,
+        }, ensure_ascii=False, default=str), flush=True)
+        with (case_root / "stage_events.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(update, ensure_ascii=False, default=str) + "\n")
+        if (
+            arguments.diagnostic_stop_after_n is not None
+            and point and point.get("status") == "passed"
+            and float(point["target_n"]) >= arguments.diagnostic_stop_after_n
+        ):
+            cancellation.cancel("diagnostic load ceiling reached; target acceptance not attempted")
+
     runtime = ComsolRuntime(
         backend=backend,
         artifacts=ArtifactStore(case_root / "artifacts"),
         worker=RecyclableProcessWorkerExecutor(backend),
+        stage_sink=stage_sink,
     )
     workflow = BearingWorkflowTool(runtime)
     await registry.register(workflow)
@@ -194,6 +228,8 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
         "--comsol-version",
         arguments.comsol_version,
     ]
+    if arguments.diagnostic_stop_after_n is not None:
+        command.extend(["--diagnostic-stop-after-n", str(arguments.diagnostic_stop_after_n)])
     started = datetime.now(UTC)
     started_monotonic = monotonic()
     manifest = None
@@ -276,7 +312,7 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
                         max_elapsed_seconds=arguments.timeout_seconds,
                     )
                 ),
-                cancellation=CancellationToken(),
+                cancellation=cancellation,
             ).run(goal, plan)
             manifest.versions.update(snapshot.versions)
     finally:
@@ -355,7 +391,8 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
         None,
     )
     elapsed = monotonic() - started_monotonic
-    failure = payload.get("failure") or runtime_payload.get("failure")
+    terminal_runtime = attempt_runs[-1]["runtime"] if attempt_runs else runtime_payload
+    failure = terminal_runtime.get("failure") or payload.get("failure")
     evidence = {
         "schema_version": "1.0",
         "case": case_name,
@@ -371,11 +408,13 @@ async def _run_case(arguments: argparse.Namespace, case_name: str) -> dict[str, 
         "cores": arguments.cores,
         "core_hours": elapsed * arguments.cores / 3600.0,
         "case_total_budget_seconds": arguments.timeout_seconds,
+        "diagnostic_stop_after_n": arguments.diagnostic_stop_after_n,
         "run_id": run_id,
         "model_name": model_id,
         "artifact_root": str(case_root),
         "specification": spec.model_dump(mode="json"),
-        "stages": _case_stages(initial_runtime, runtime_payload),
+        "implementation_sha256": source_hashes,
+        "stages": _case_stages(initial_runtime, terminal_runtime),
         "attempt_runs": unique_runs,
         "load_points": all_load_points,
         "solve_count": sum(item["solve_count"] for item in unique_runs),
@@ -457,7 +496,13 @@ async def _main(arguments: argparse.Namespace) -> int:
     for case_name in selected:
         result = await _run_case(arguments, case_name)
         results.append(result)
-        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        print(json.dumps({
+            name: result.get(name)
+            for name in (
+                "case", "success", "elapsed_seconds", "solve_count", "repair_count",
+                "rollback_count", "last_converged_point", "failure", "evidence_path",
+            )
+        }, ensure_ascii=False, indent=2, default=str))
     index = {
         "schema_version": "1.0",
         "created_at": datetime.now(UTC).isoformat(),
@@ -483,6 +528,7 @@ def main() -> None:
     parser.add_argument("--cores", type=int, default=4)
     parser.add_argument("--timeout-seconds", type=float, default=5400)
     parser.add_argument("--comsol-version", default="6.2")
+    parser.add_argument("--diagnostic-stop-after-n", type=float)
     raise SystemExit(asyncio.run(_main(parser.parse_args())))
 
 
