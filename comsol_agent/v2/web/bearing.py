@@ -23,6 +23,8 @@ from comsol_agent.v2.domains.bearing import (
     ReviewedStrictAuditCollector,
     bearing_extensions,
 )
+from comsol_agent.v2.domains.bearing.agent_path import agent_path_extensions
+from comsol_agent.v2.domains.bearing.memory_feedback import write_bearing_feedback
 from comsol_agent.v2.domains.bearing.models import BEARING_SCHEMA_VERSION, BUILDER_VERSION
 from comsol_agent.v2.domains.bearing.repair_executor import (
     BearingContactRepairExecutor,
@@ -40,7 +42,12 @@ from comsol_agent.v2.extensions import (
     RegistryToolExecutor,
 )
 from comsol_agent.v2.kernel import AgentKernel, BudgetLimits, EventBus, EventType, RunBudget
-from comsol_agent.v2.memory import JsonMemoryRepository, QueryCompatibility
+from comsol_agent.v2.memory import (
+    JsonMemoryRepository,
+    QueryCompatibility,
+    RetrievalEvaluator,
+    RetrievalOutcome,
+)
 from comsol_agent.v2.model_gateway import ModelGateway, ProviderBackend
 from comsol_agent.v2.repair import ObservationRepairRouter, RepairExecutionContext
 from comsol_agent.v2.runtime.comsol import (
@@ -285,7 +292,8 @@ class BearingV2Driver:
                 stage_sink=stage_sink,
             )
         workflow = BearingWorkflowTool(runtime or SimpleNamespace())
-        for extension in bearing_extensions():
+        path_extensions = agent_path_extensions()
+        for extension in [*bearing_extensions(), *path_extensions]:
             await registry.register(extension)
         await registry.register(workflow)
         manifest = None
@@ -340,6 +348,8 @@ class BearingV2Driver:
                 if request.mode == "plan_only":
                     return TurnResult(specification=specification_payload)
                 workflow.bind_snapshot(snapshot)
+                for extension in path_extensions:
+                    extension.bind_snapshot(snapshot)
                 event_bus = EventBus(goal.trace_id)
 
                 async def kernel_event(event) -> None:
@@ -362,10 +372,68 @@ class BearingV2Driver:
                 manifest.versions.update(dict(snapshot.versions))
                 manifest.routing_decisions.append(planner.route.value)
                 manifest.trace_events.append(
+                    {
+                        "kind": "intake",
+                        "run_id": request.turn_id,
+                        "data": intake.model_dump(mode="json"),
+                    }
+                )
+                manifest.trace_events.append(
+                    {
+                        "kind": "delivery_dag",
+                        "run_id": request.turn_id,
+                        "data": path_extensions[1].manifest.metadata["dag"],
+                        "executed_actions": [r.action.action_id for r in manifest.action_records],
+                    }
+                )
+                manifest.trace_events.append(
                     {"kind": "retrieval", **retrieval.model_dump(mode="json")}
                 )
                 manifest.retrievals.extend(item.source for item in context.observations)
                 snapshot_budget = budget.snapshot()
+                outcome = RetrievalOutcome(
+                    query_id=request.turn_id,
+                    retrieved_ids=[hit.record.id for hit in retrieval.result.hits],
+                    adopted_ids=planner.cited_context_ids,
+                    execution_attempted=bool(manifest.action_records),
+                    execution_success=manifest.status == RunStatus.COMPLETED,
+                    audit_passed=(
+                        manifest.status == RunStatus.COMPLETED
+                        if self.acceptance_mode == BearingAcceptanceMode.STRICT_VERIFIED
+                        else None
+                    ),
+                    latency_ms=retrieval.latency_ms,
+                )
+                RetrievalEvaluator(repository).record(outcome)
+                manifest.trace_events.append(
+                    {
+                        "kind": "retrieval_outcome",
+                        "data": outcome.model_dump(mode="json"),
+                    }
+                )
+                evidence_root = self.output_root / request.session_id / request.turn_id
+                evidence_root.mkdir(parents=True, exist_ok=True)
+                evidence_path = evidence_root / "execution_manifest.json"
+                evidence_path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+                feedback = write_bearing_feedback(
+                    repository,
+                    manifest=manifest,
+                    evidence_path=evidence_path,
+                    specification=specification,
+                    compatibility=compatibility,
+                )
+                manifest.trace_events.append({"kind": "memory_feedback", "data": feedback})
+                (evidence_root / "run_manifest.json").write_text(
+                    manifest.model_dump_json(indent=2), encoding="utf-8"
+                )
+                await emit(
+                    V2EventKind.TOOL,
+                    "memory_sink",
+                    feedback["status"],
+                    "v2.memory",
+                    "Governed memory feedback recorded.",
+                    feedback,
+                )
                 await emit(
                     V2EventKind.BUDGET,
                     "kernel",

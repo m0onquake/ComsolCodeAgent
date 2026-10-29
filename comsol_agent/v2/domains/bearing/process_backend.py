@@ -22,6 +22,7 @@ from comsol_agent.v2.runtime.comsol import (
     RegisteredHandlerBinding,
 )
 
+from .agent_path import agent_path_extensions
 from .auditors import BearingAcceptanceMode
 from .extensions import bearing_extensions
 from .models import BearingSpec
@@ -62,16 +63,14 @@ def create_bearing_process_backend(
     loader = ExtensionLoader(
         compatibility=CompatibilityPolicy(agent_version="2.0", comsol_version=version),
         permissions=PermissionPolicy(
-            PermissionSet(
-                filesystem="write", shell="none", comsol="solve", network="none"
-            )
+            PermissionSet(filesystem="write", shell="none", comsol="solve", network="none")
         ),
         trusted_manifest_roots=(repository_root,),
         trusted_code_roots=(repository_root,),
     )
     registry = ExtensionRegistry(loader)
     loop = asyncio.get_event_loop()
-    for extension in bearing_extensions():
+    for extension in [*bearing_extensions(), *agent_path_extensions()]:
         loop.run_until_complete(registry.register(extension))
     loop.run_until_complete(registry.register(BearingWorkflowTool(SimpleNamespace())))
     lease = registry.snapshot()
@@ -86,9 +85,7 @@ def create_bearing_process_backend(
         (ExtensionKind.DETERMINISTIC_PATH, "bearing.dynamic-load-continuation"),
         (ExtensionKind.SOLVER_STRATEGY, "repair"),
     ):
-        extension = snapshot.resolve(
-            kind, capability, ResolutionContext(domain="bearing")
-        )[0]
+        extension = snapshot.resolve(kind, capability, ResolutionContext(domain="bearing"))[0]
         bindings.append(
             RegisteredHandlerBinding(
                 extension=extension,

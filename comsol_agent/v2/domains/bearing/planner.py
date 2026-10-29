@@ -14,6 +14,7 @@ from comsol_agent.v2.extensions import ExtensionKind, ExtensionSnapshot, Resolut
 from comsol_agent.v2.memory import ContextPack
 from comsol_agent.v2.model_gateway import ModelGateway, ModelRequest, ModelResponse, ModelTask
 
+from .agent_path import STATIC_CAPABILITY
 from .models import BearingChangeSet, BearingSpec, ChangeRoute, classify_changes
 from .workflow import WORKFLOW_CAPABILITY, CapabilityPin
 
@@ -118,22 +119,16 @@ class BearingPlanner:
         response = await self.gateway.complete(request)
         draft = BearingPlanDraft.model_validate(response.structured.value)
         if draft.route != authoritative:
-            raise ValueError(
-                f"LLM route {draft.route} conflicts with policy route {authoritative}"
-            )
+            raise ValueError(f"LLM route {draft.route} conflicts with policy route {authoritative}")
         if not set(draft.requested_capabilities) <= set(capability_names):
             unknown = sorted(set(draft.requested_capabilities) - set(capability_names))
-            raise ValueError(
-                f"plan requests capabilities outside the Registry snapshot: {unknown}"
-            )
+            raise ValueError(f"plan requests capabilities outside the Registry snapshot: {unknown}")
         allowed_citations = _context_ids(context_pack)
         if allowed_citations and not draft.cited_context_ids:
             raise ValueError("plan must retain at least one supplied RAG citation")
         if not set(draft.cited_context_ids) <= allowed_citations:
             raise ValueError("plan cites context records that were not supplied")
-        plan = _execution_plan(
-            goal, requested, current, authoritative, registry_snapshot
-        )
+        plan = _execution_plan(goal, requested, current, authoritative, registry_snapshot)
         return BearingPlanningResult(
             plan=plan,
             change_set=change_set,
@@ -192,6 +187,9 @@ def _execution_plan(
             )
         )
     workflow = pins[0]
+    initialize = bool(goal.constraints.get("initialize_contact", False))
+    if initialize:
+        pins.append(_pin(snapshot, ExtensionKind.SOLVER_STRATEGY, "repair"))
     action_permissions = (
         frozenset()
         if route in {PlannedRoute.NOOP, PlannedRoute.CLARIFICATION}
@@ -207,7 +205,7 @@ def _execution_plan(
             "Execute deterministic bearing build, continuation, solve and selected audits"
         ),
     }[route]
-    return Plan(
+    plan = Plan(
         goal_trace_id=goal.trace_id,
         steps=[
             PlanStep(
@@ -218,9 +216,7 @@ def _execution_plan(
                         "route": route.value,
                         "run_id": goal.trace_id,
                         "model_id": str(
-                            goal.constraints.get(
-                                "model_id", f"bearing-{goal.trace_id[:16]}"
-                            )
+                            goal.constraints.get("model_id", f"bearing-{goal.trace_id[:16]}")
                         ),
                         "requested": spec.model_dump(
                             mode="json",
@@ -236,17 +232,12 @@ def _execution_plan(
                         ),
                         "resume_checkpoint": goal.constraints.get("resume_checkpoint"),
                         "bindings": [pin.model_dump(mode="json") for pin in pins],
-                        "timeout_seconds": float(
-                            goal.constraints.get("timeout_seconds", 5400)
-                        ),
+                        "timeout_seconds": float(goal.constraints.get("timeout_seconds", 5400)),
                         "acceptance_mode": str(
-                            goal.constraints.get(
-                                "acceptance_mode", "engineering_preview"
-                            )
+                            goal.constraints.get("acceptance_mode", "engineering_preview")
                         ),
-                        "preview_policy": dict(
-                            goal.constraints.get("preview_policy", {})
-                        ),
+                        "preview_policy": dict(goal.constraints.get("preview_policy", {})),
+                        "initialize_contact": initialize,
                     },
                     permissions=action_permissions,
                     expected_output={"accepted": True},
@@ -254,11 +245,33 @@ def _execution_plan(
             )
         ],
     )
+    # Compatibility callers without the delivery extension retain the original plan.
+    paths = snapshot.resolve(
+        ExtensionKind.DETERMINISTIC_PATH,
+        "bearing.agent.delivery",
+        ResolutionContext(domain="bearing"),
+    )
+    if paths and route not in {PlannedRoute.NOOP, PlannedRoute.CLARIFICATION}:
+        path = paths[0]
+        static = _pin(snapshot, ExtensionKind.FUNCTION, STATIC_CAPABILITY)
+        action = plan.steps[0].action
+        plan.steps.insert(
+            0,
+            PlanStep(
+                description="Validate the pinned delivery DAG before model mutation",
+                action=Action(
+                    tool=static.capability,
+                    arguments=dict(action.arguments),
+                    permissions=frozenset({"filesystem:write"}),
+                ),
+            ),
+        )
+        if path.steps() != tuple(step.action.tool for step in plan.steps):
+            raise ValueError("delivery manifest DAG does not match executable plan")
+    return plan
 
 
-def _pin(
-    snapshot: ExtensionSnapshot, kind: ExtensionKind, capability: str
-) -> CapabilityPin:
+def _pin(snapshot: ExtensionSnapshot, kind: ExtensionKind, capability: str) -> CapabilityPin:
     resolved = snapshot.resolve(kind, capability, ResolutionContext(domain="bearing"))
     if len(resolved) != 1:
         raise ValueError(f"Registry snapshot cannot uniquely pin {kind.value}:{capability}")
