@@ -91,6 +91,9 @@ provenance；这不使旧 COMSOL checkpoint 恢复相容性。
 31 solves；最大应力 `424973.1103 Pa`、最大位移 `1.59147e-5 m`，数值/原生图共用
 `v2_target_solution / solution 1`，solved MPH 与原生图哈希已核对。严格 Physics 未通过，
 不晋升 VerifiedCase。P0 尚待中等规格四方向矩阵。
+中等规格 +X/1 N 已完成本次 A–D 工程预览，约 1379.31 s、29 solves、1 次自动修复；
+应力 `68763.2973 Pa`、位移 `3.40912e-8 m`，同解原生图与 MPH 哈希已复核。
+同规格 -X/+Y/-Y 仍待验收，不能据 +X 结果扩大四方向已验证范围。
 
 五类 Auditor 独立注册：
 

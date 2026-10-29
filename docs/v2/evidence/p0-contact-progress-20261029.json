@@ -125,7 +125,39 @@
     "last_checkpoint_model_sha256": "ee11f1407325e04a2e9f3eacfb598815138a9e70a11d5bdaa78c4ce5576aebbc",
     "reproduction_command": ".venv/bin/python scripts/run_v2_p0_contact_regression.py --case small-pos-y --output-root reports/v2_p0_progress_seed_20261029_target --cores 4 --timeout-seconds 5400 --comsol-version 6.2"
   },
-  "pending_gates": [
-    "fresh same-medium-model +X -X +Y -Y matrix"
-  ]
+  "medium_matrix": {
+    "acceptance_mode": "engineering_preview",
+    "promotion_eligible": false,
+    "same_specification_except_direction": true,
+    "completed_cases": [
+      {
+        "case": "medium-pos-x",
+        "run_id": "p0.medium-pos-x.6389cddc611f47db990bac1c7b996b75",
+        "fresh_real_comsol": true,
+        "cores": 4,
+        "target_load_n": 1.0,
+        "stages": {"A": "passed", "B": "passed", "C": "passed", "D": "passed"},
+        "engineering_preview_passed": true,
+        "strict_verified": false,
+        "elapsed_seconds": 1379.314113667002,
+        "core_hours": 1.53257123740778,
+        "solve_count": 29,
+        "repair_count": 1,
+        "rollback_count": 0,
+        "initial_failure": "NON_CONVERGENCE at 0.1 N",
+        "stress_pa": 68763.29733800053,
+        "displacement_m": 3.409116757000308e-8,
+        "dataset": "v2_target_solution",
+        "solution_number": 1,
+        "evidence_path": "reports/v2_p0_progress_seed_20261029_matrix/medium-pos-x/6389cddc611f47db990bac1c7b996b75/p0_case_evidence.json",
+        "evidence_sha256": "35674e707d1d52ab8c6cbbe00585bf00004bc5d8fa9c35a4c4be73a27d90e72f",
+        "native_plot_sha256": "3bf6f8ccb98d45cced2cdd75752231c3b7a43193f8b183c461a01c8444f968e9",
+        "solved_mph_sha256": "690c770228d8b4031fa4f29ad44fa3940dc34c94b286669638ffd185040e330e",
+        "last_trusted_model_sha256": "180b7aa9adc1900fb5ae5fbea14456e5fcc07b07bde158c40eb463a10f0a2cf2",
+        "reproduction_command": ".venv/bin/python scripts/run_v2_p0_contact_regression.py --case medium-pos-x --output-root reports/v2_p0_progress_seed_20261029_matrix --cores 4 --timeout-seconds 5400 --comsol-version 6.2"
+      }
+    ],
+    "pending_cases": ["medium-neg-x", "medium-pos-y", "medium-neg-y"]
+  },
+  "pending_gates": ["fresh same-medium-model -X +Y -Y target acceptance"]
 }
