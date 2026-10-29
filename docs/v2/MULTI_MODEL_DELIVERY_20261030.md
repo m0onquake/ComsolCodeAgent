@@ -58,6 +58,9 @@ A–D、目标结果和记忆反馈。初次失败和本次成功分别保留。
 
 ### 交付文件
 
+为查看内部滚子，另提供不改动求解结果的 [保持架透明展示副本](TRANSPARENT_VIEWS_20261030.md)。
+下表仍指向原始验收文件。
+
 | 案例 | 目标 N | 最大应力 Pa | 最大位移 m | 本次产物 |
 |---|---:|---:|---:|---|
 | medium-10-neg-x | 1 | 75192.6020 | 4.98169e-8 | [MPH](../../reports/v2_agent_batch_20261030/65507bbb831e43e79beab3ab1bfc42d9/medium-10-neg-x/8873016daf7647828fd70e2cd6f1b65b/eb053afc36e04a12b5804b266c1e5795.repair1.93344ce0/m8-bearing-e9d1a111bbb4/solved.mph) · [原生图](../../reports/v2_agent_batch_20261030/65507bbb831e43e79beab3ab1bfc42d9/medium-10-neg-x/8873016daf7647828fd70e2cd6f1b65b/eb053afc36e04a12b5804b266c1e5795/strict_audit/engineering_preview_target_1p0N_native_volume.png) |
