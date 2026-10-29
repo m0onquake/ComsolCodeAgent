@@ -15,7 +15,7 @@ from comsol_agent.v2.contracts.models import ContractModel
 from .geometry_contract import assess_cage_axial_layout
 
 BEARING_SCHEMA_VERSION = "1.1"
-BUILDER_VERSION = "1.1.0"
+BUILDER_VERSION = "1.2.0"
 
 
 class LoadDirection(StrEnum):

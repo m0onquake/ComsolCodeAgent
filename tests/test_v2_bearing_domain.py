@@ -300,7 +300,7 @@ class _GeometryFakeEntities:
     def __init__(self, count: int):
         self.count = count
 
-    def entities(self) -> list[int]:
+    def entities(self, dimension: int | None = None) -> list[int]:
         return list(range(self.count))
 
 
@@ -336,6 +336,34 @@ class _GeometryFakeContactFeature:
         return "ap1" if self.bound else "[]"
 
 
+class _GeometryFakeMeasure:
+    def __init__(self, *, half: bool = False):
+        self.half = half
+        self.radius = 0.0
+        self.area_scale = 1.0
+
+    def selection(self):
+        return self
+
+    def geom(self, dimension):
+        assert dimension == 2
+
+    def set(self, entities):
+        self.radius = entities[-1]
+
+    def getArea(self):  # noqa: N802 - COMSOL API
+        import math
+        return (
+            (1 if self.half else 2) * math.pi * self.radius
+            * BearingSpec().bearing_width_mm * self.area_scale
+        )
+
+    def getBoundingBox(self):  # noqa: N802 - COMSOL API
+        r = self.radius
+        h = BearingSpec().bearing_width_mm / 2
+        return [0 if self.half else -r, r, -r, r, -h, h]
+
+
 class _GeometryFakeComponent:
     def __init__(self, roller_count: int, *, cage_domains: int = 1, automatic=False):
         self.selections = {
@@ -352,6 +380,23 @@ class _GeometryFakeComponent:
         self._solid = _GeometryFakePhysics(
             ("dcnt1",), automatic_bound=automatic
         )
+        self.measure = _GeometryFakeMeasure()
+        spec = BearingSpec()
+        self.selections.update({
+            "sel_inner_raceway_contact": int(spec.inner_race_outer_radius_mm + 1),
+            "sel_outer_raceway_contact": int(spec.outer_race_inner_radius_mm + 1),
+            "sel_outer_support_surface": int(spec.outer_diameter_mm / 2 + 1),
+        })
+
+    def geom(self, tag):
+        assert tag == "geom1"
+        return self
+
+    def lengthUnit(self):  # noqa: N802 - COMSOL API
+        return "mm"
+
+    def measureFinal(self):  # noqa: N802 - COMSOL API
+        return self.measure
 
     def selection(self, tag: str) -> _GeometryFakeEntities:
         return _GeometryFakeEntities(self.selections[tag])
@@ -396,6 +441,40 @@ def test_realized_geometry_hard_gate_rejects_split_cage_and_automatic_pairs() ->
     }
     with pytest.raises(BuiltGeometryContractError):
         raise BuiltGeometryContractError(failed)
+
+
+def test_geometry_gate_rejects_nonempty_half_cylinder_contact_surfaces() -> None:
+    spec = BearingSpec()
+    component = _GeometryFakeComponent(spec.roller_count)
+    component.measure.half = True
+    audit = audit_built_geometry(_GeometryFakeJava(component), spec)
+    assert not audit.passed
+    assert set(audit.errors) == {
+        "sel_inner_raceway_contact_full_circumference",
+        "sel_outer_raceway_contact_full_circumference",
+        "sel_outer_support_surface_full_circumference",
+    }
+
+
+@pytest.mark.parametrize("area_scale", [0.75, 1.1, float("nan")])
+def test_geometry_coverage_requires_area_even_with_complete_bounds(area_scale: float) -> None:
+    spec = BearingSpec()
+    component = _GeometryFakeComponent(spec.roller_count)
+    component.measure.area_scale = area_scale
+    audit = audit_built_geometry(_GeometryFakeJava(component), spec)
+    assert not audit.passed
+    assert len(audit.errors) == 3
+    assert all(name.endswith("full_circumference") for name in audit.errors)
+
+
+def test_geometry_coverage_fails_closed_when_measurement_is_unavailable() -> None:
+    spec = BearingSpec()
+    component = _GeometryFakeComponent(spec.roller_count)
+    component.measure = None
+    audit = audit_built_geometry(_GeometryFakeJava(component), spec)
+    failed_checks = [check for check in audit.checks if not check.passed]
+    assert len(failed_checks) == 3
+    assert all("error" in check.actual for check in failed_checks)
 
 
 @pytest.mark.parametrize("direction", list(LoadDirection))
@@ -1171,7 +1250,7 @@ async def test_manifest_discovery_loads_complete_plugin_without_kernel_edits() -
     registrations = await selected.load_and_register(candidates)
     assert all(registration.error is None for registration in registrations)
     async with selected.snapshot() as snapshot:
-        assert snapshot.versions["bearing.cylindrical-roller.builder"] == "1.1.0"
+        assert snapshot.versions["bearing.cylindrical-roller.builder"] == "1.2.0"
         assert snapshot.versions["bearing.cylindrical-roller.skill"] == "1.1.0"
         assert snapshot.versions["bearing.contact-nonconvergence"] == "1.1.0"
 

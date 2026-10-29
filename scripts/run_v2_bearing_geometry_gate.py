@@ -14,6 +14,7 @@ from uuid import uuid4
 from comsol_agent.tools.comsol.client import COMSOLClient
 from comsol_agent.v2.domains.bearing import BearingSpec, LoadDirection
 from comsol_agent.v2.domains.bearing.builder import CylindricalRollerBearingBuilder
+from comsol_agent.v2.domains.bearing.models import BUILDER_VERSION
 
 
 def _sha256(path: Path) -> str:
@@ -180,7 +181,7 @@ def main() -> int:
     index = {
         "schema": "bearing-geometry-gate-index@1.1.0",
         "created_at": datetime.now(UTC).isoformat(),
-        "builder_version": "1.1.0",
+        "builder_version": BUILDER_VERSION,
         "results": results,
         "passed": bool(results) and all(item["status"] == "passed" for item in results),
     }

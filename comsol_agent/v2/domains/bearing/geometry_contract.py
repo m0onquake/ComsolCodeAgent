@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from pydantic import Field
@@ -11,6 +12,9 @@ from comsol_agent.v2.contracts.models import ContractModel
 CAGE_AXIAL_POLICY_ID = "bearing.cage-axial-layout"
 CAGE_AXIAL_POLICY_VERSION = "1.0.0"
 MINIMUM_CAGE_END_RING_MM = 0.1
+# COMSOL's curved-surface measure is numerical (observed relative error < 8e-5).
+# 0.1% permits that integration error while rejecting missing cylinder sectors.
+CYLINDER_AREA_RELATIVE_TOLERANCE = 1e-3
 
 
 class GeometryRequirementIssue(ContractModel):
@@ -52,7 +56,7 @@ class BuiltGeometryAudit(ContractModel):
     passed: bool
     checks: tuple[BuiltGeometryCheck, ...] = Field(min_length=1)
     errors: tuple[str, ...] = ()
-    contract: str = "bearing.geometry-built-hard-gate@1.0.0"
+    contract: str = "bearing.geometry-built-hard-gate@1.1.0"
 
 
 class BuiltGeometryContractError(RuntimeError):
@@ -168,6 +172,42 @@ def audit_built_geometry(java: Any, spec: Any) -> BuiltGeometryAudit:
             expected=1,
         ),
     ]
+    for tag, radius in (
+        ("sel_inner_raceway_contact", spec.inner_race_outer_radius_mm),
+        ("sel_outer_raceway_contact", spec.outer_race_inner_radius_mm),
+        ("sel_outer_support_surface", spec.outer_diameter_mm / 2),
+    ):
+        expected_area = 2 * math.pi * radius * spec.bearing_width_mm
+        expected_bounds = (-radius, radius, -radius, radius,
+                           -spec.bearing_width_mm / 2, spec.bearing_width_mm / 2)
+        actual: dict[str, Any] = {}
+        try:
+            geom = comp.geom("geom1")
+            if str(geom.lengthUnit()) != "mm":
+                raise ValueError("coverage audit requires geometry units mm")
+            measure = geom.measureFinal()
+            measure.selection().geom(2)
+            measure.selection().set(list(comp.selection(tag).entities(2)))
+            area = float(measure.getArea())
+            bounds = tuple(float(x) for x in measure.getBoundingBox())
+            actual = {"area_mm2": area, "bounds_mm": bounds}
+            passed = math.isclose(
+                area, expected_area, rel_tol=CYLINDER_AREA_RELATIVE_TOLERANCE
+            ) and (
+                len(bounds) == 6 and all(
+                    math.isclose(x, y, abs_tol=1e-5)
+                    for x, y in zip(bounds, expected_bounds, strict=True)
+                )
+            )
+        except Exception as error:
+            actual["error"] = str(error)
+            passed = False
+        checks.append(BuiltGeometryCheck(
+            name=f"{tag}_full_circumference",
+            passed=passed,
+            actual=actual,
+            expected={"area_mm2": expected_area, "bounds_mm": expected_bounds},
+        ))
     roller_counts = tuple(
         entity_count(f"geom1_roller_partition_{index}_dom")
         for index in range(1, spec.roller_count + 1)

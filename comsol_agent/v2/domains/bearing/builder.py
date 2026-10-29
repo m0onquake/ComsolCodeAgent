@@ -85,6 +85,7 @@ def deterministic_model_code(spec: BearingSpec) -> str:
     # passes; specializing the reviewed loop bounds does not promote them.
     code = _specialize_reviewed_topology(reviewed_asset_code(), spec)
     code = _specialize_reviewed_selection_boxes(code, spec)
+    code = _complete_cylindrical_boundary_selections(code)
     replacements = {
         "inner_diameter": f"{spec.inner_diameter_mm:.12g}[mm]",
         "outer_diameter": f"{spec.outer_diameter_mm:.12g}[mm]",
@@ -397,6 +398,45 @@ def _specialize_reviewed_selection_boxes(code: str, spec: BearingSpec) -> str:
                 f"comp.selection({variable}).set('{name}', '{value:.12g}[mm]')",
                 label=f"{variable}.{name}",
             )
+    return code
+
+
+def _complete_cylindrical_boundary_selections(code: str) -> str:
+    """Select both cylinder halves without altering geometry or pair identities."""
+    for box, radius, target, boundary in (
+        ("box_inner_raceway", "inner_race_outer_radius",
+         "sel_inner_raceway_contact", "geom1_inner_ring_bnd"),
+        ("box_outer_raceway", "outer_race_inner_radius",
+         "sel_outer_raceway_contact", "geom1_outer_ring_bnd"),
+        ("box_outer_support", "outer_diameter/2",
+         "sel_outer_support_surface", "geom1_outer_ring_bnd"),
+    ):
+        mirror = box + "_negative_x"
+        union = box + "_circumference"
+        setup = (
+            f"comp.selection().create('{mirror}', 'Box')\n"
+            f"comp.selection('{mirror}').set('entitydim', '2')\n"
+            f"comp.selection('{mirror}').set('condition', 'intersects')\n"
+            f"comp.selection('{mirror}').set('xmin', '-({radius})-0.1[mm]')\n"
+            f"comp.selection('{mirror}').set('xmax', '-({radius})+0.1[mm]')\n"
+            f"comp.selection('{mirror}').set('ymin', '-0.1[mm]')\n"
+            f"comp.selection('{mirror}').set('ymax', '0.1[mm]')\n"
+            f"comp.selection('{mirror}').set('zmin', '-roller_length/2')\n"
+            f"comp.selection('{mirror}').set('zmax', 'roller_length/2')\n"
+            f"comp.selection().create('{union}', 'Union')\n"
+            f"comp.selection('{union}').set('entitydim', '2')\n"
+            f"comp.selection('{union}').set('input', ['{box}', '{mirror}'])\n"
+        )
+        marker = f"comp.selection().create('{target}', 'Intersection')"
+        if code.count(marker) != 1:
+            raise RuntimeError(f"missing unique cylindrical selection {target}")
+        code = code.replace(marker, setup + marker)
+        code = _replace_exact(
+            code,
+            re.escape(f"comp.selection('{target}').set('input', ['{box}', '{boundary}'])"),
+            f"comp.selection('{target}').set('input', ['{union}', '{boundary}'])",
+            label=f"complete circumference {target}",
+        )
     return code
 
 

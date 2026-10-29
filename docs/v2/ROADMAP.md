@@ -475,6 +475,15 @@ Kernel 保持领域中立。新鲜小尺寸 +Y 最小诊断与完整非 COMSOL �
 P0 保持 `in_progress`，当前阻断项为中等规格 +X/-X/+Y/-Y 新鲜矩阵。
 中等 +X/1 N 随后通过本次 A–D 工程预览：约 1379.31 s、29 solves、1 次自动修复，
 目标应力/位移、原生图和 solved MPH 齐备。当前剩余 -X/+Y/-Y，P0 继续未完成。
+
+2026-10-29 后续 -X 目标步数值收敛但 D 失败（约 11.3 mm 漂移）。只读传力诊断确认
+约 1 N 全由内圈引导弹簧承担，外圈反力为零；Builder 的 +X Box 仅选中半侧滚道。
+当前优先修正完整周向接触选择并加入覆盖硬门，随后重跑受影响矩阵。
+显式初始化未修复该几何选择缺陷；+Y/-Y 尚未运行，P0 继续 `in_progress`。
+
+Builder 1.2.0 的完整周向选择和 built hard gate 1.1.0 已实现，新增半圈选择反例。
+目标矩阵必须按新版本重新验证，旧 +X 结果不能覆盖本次支承/接触选择修正。
+决策与面积测量容差见 [ADR 0014](adr/0014-complete-cylindrical-boundary-coverage.md)。
 证据见 [p0-contact-progress-20261029.json](evidence/p0-contact-progress-20261029.json)。
 
 每个里程碑使用以下状态：`not_started`、`in_progress`、`blocked`、`complete`。完成时记录：
