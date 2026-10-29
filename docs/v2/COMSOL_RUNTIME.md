@@ -105,6 +105,11 @@ Runtime 的错误摘要只应消费通用 `reason`/`errors`，领域审计负责
 每点 running/passed 事件仍处于 C running 状态，不表示目标求解已完成。
 决策见 [ADR 0013](adr/0013-trusted-progress-and-repair-transactions.md)。
 
+当进程 worker 的超时/取消已确认硬终止且 backend 不再存活时，所有该进程内模型
+均已消失。Runtime 同时清空会话/模型状态并标记本次模型已关闭，禁止再通过
+`close_model` RPC 隐式启动替代 worker。下一次受控运行可正常启动干净 worker；
+清理完成不代表超时载荷点通过。
+
 ## 6. 执行流程
 
 1. 申请模型锁和资源预算；

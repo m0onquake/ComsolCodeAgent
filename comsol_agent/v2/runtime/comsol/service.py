@@ -783,6 +783,11 @@ class ComsolRuntime:
                 # worker and restore the persisted B/C checkpoint.
                 self._started = False
                 self._models.clear()
+                # The terminated process owned every model in this session.
+                # Calling close_model here would spawn an empty replacement
+                # worker through the proxy, then stop() would skip it because
+                # the runtime is cold.
+                model_open = False
             if failure.termination_confirmed is False:
                 cleanup_complete = False
             elif model_open:

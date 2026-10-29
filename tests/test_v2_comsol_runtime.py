@@ -1115,6 +1115,43 @@ async def test_recyclable_process_worker_hard_cancels_and_restarts_cleanly() -> 
 
 
 @pytest.mark.asyncio
+async def test_runtime_timeout_does_not_spawn_cleanup_worker_and_can_restart(
+    tmp_path: Path,
+) -> None:
+    proxy = ProcessComsolBackendProxy(
+        "tests.test_v2_comsol_runtime:make_process_fake_backend",
+        factory_kwargs={"block_solve": True},
+        capabilities=BackendCapabilities(
+            backend="process-fake", backend_version="1.0",
+            comsol_version="fixture", hard_cancel=True,
+        ),
+        startup_timeout_seconds=5.0,
+    )
+    service = ComsolRuntime(
+        backend=proxy, artifacts=ArtifactStore(tmp_path),
+        worker=RecyclableProcessWorkerExecutor(proxy),
+    )
+    try:
+        failed = await service.run(run_request(timeout_seconds=2.0), CancellationToken())
+        assert not failed.success
+        assert failed.failure.code == "TIMEOUT"
+        assert failed.failure.termination_confirmed is True
+        assert failed.cleanup_complete
+        assert not proxy.alive
+        assert not (await service.status()).started
+        await service.stop()
+        assert not proxy.alive
+        proxy.factory_kwargs["block_solve"] = False
+        recovered = await service.run(
+            run_request(run_id="fresh-after-timeout", timeout_seconds=2.0), CancellationToken(),
+        )
+        assert recovered.success
+    finally:
+        await service.stop()
+        await proxy.stop()
+
+
+@pytest.mark.asyncio
 async def test_process_backend_runs_full_runtime_with_child_owned_model_state(
     tmp_path: Path,
 ) -> None:

@@ -123,6 +123,11 @@ Builder 1.2 -X/1 N 已完成新鲜 A–D 工程预览与真实自动修复：29 
 证据显示外圈 X 反力约 +0.999994 N。该检查未构成 strict_verified 晋升，
 完整 1.2 目标矩阵仍待验收；精确路径、哈希和复现命令见 P0 JSON 索引。
 
+Builder 1.2 +Y 初轮在 0.01 N 达到 900 秒 TIMEOUT，最后可信点 0.0001 N。
+它不触发仅匹配 NON_CONVERGENCE 的规则。真实超时还暴露清理 RPC 启动空闲 worker
+导致父进程滞留的问题：修正后，进程级测试要求硬终止后 backend 仍为 dead、
+Runtime 为 cold、stop 不启动新 worker，且下次运行可在新 worker 成功。
+
 2026-10-29：完整非 COMSOL 测试 456 passed，1 个既有 Starlette/httpx warning；
 修改范围 Ruff 与 `git diff --check` 通过。策略 1.1.0 的新鲜诊断由原始 0.002 N 非收敛
 自动进入修复，依次通过 0.0002/0.001/0.002/0.003/0.004 N 后按诊断上限取消。
