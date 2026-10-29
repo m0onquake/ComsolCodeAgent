@@ -1,0 +1,367 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Development case catalogue; inputs and retained references, not executable memory or proof of integrated Agent success",
+  "current_builder_version_observed": "1.2.0",
+  "source_of_truth_for_versions": "comsol_agent/v2/domains/bearing/models.py",
+  "cases": [
+    {
+      "id": "medium-10-neg-x",
+      "family": "cylindrical_roller",
+      "geometry_group": "medium-10",
+      "status": "retained_engineering_preview",
+      "source_builder_version": "1.2.0",
+      "current_framework_reproduction_status": "not_run",
+      "requires_fresh_run": true,
+      "requires_builder_revalidation": false,
+      "promotion_eligible": false,
+      "initialize_contact": false,
+      "specification": {
+        "domain": "bearing",
+        "schema_version": "1.1",
+        "family": "cylindrical_roller",
+        "model_dimension": 3,
+        "roller_count": 10,
+        "inner_diameter_mm": 45.0,
+        "outer_diameter_mm": 90.0,
+        "bearing_width_mm": 20.0,
+        "roller_diameter_mm": 7.5,
+        "roller_length_mm": 17.0,
+        "pitch_radius_mm": 34.0,
+        "inner_race_outer_radius_mm": 29.5,
+        "outer_race_inner_radius_mm": 38.5,
+        "cage_inner_radius_mm": 29.8,
+        "cage_outer_radius_mm": 38.2,
+        "cage_pocket_clearance_mm": 0.3,
+        "cage_to_ring_axial_clearance_mm": 0.25,
+        "cage_pocket_axial_clearance_mm": 0.2,
+        "radial_clearance_mm": 1.5,
+        "roller_phase_deg": 7.5,
+        "load_direction": "-X",
+        "target_radial_load_n": 1.0,
+        "mesh_bulk_size_mm": 5.0,
+        "mesh_contact_size_mm": 2.4,
+        "solver_relative_tolerance": 0.001
+      },
+      "evidence": {
+        "path": "reports/v2_p0_builder_1_2_20261029_matrix/medium-neg-x/521a204e94de4087832978cde8a594b2/p0_case_evidence.json",
+        "sha256": "7431900e98b59222c5a0a448a1a4a04ec4e9c134a9f0f615a646533ee7c45e51"
+      },
+      "artifacts": {
+        "native_plot": {
+          "path": "reports/v2_p0_builder_1_2_20261029_matrix/medium-neg-x/521a204e94de4087832978cde8a594b2/native_audit/engineering_preview_target_1p0N_native_volume.png",
+          "sha256": "4ded64c07ad52edcd1930eeb27e54abd62671cb6b51dc20287770f9bcc37f450"
+        },
+        "solved_mph": {
+          "path": "reports/v2_p0_builder_1_2_20261029_matrix/medium-neg-x/521a204e94de4087832978cde8a594b2/artifacts/p0.medium-neg-x.521a204e94de4087832978cde8a594b2.repair1.eec4f651/p0-medium-neg-x-521a204e94de/solved.mph",
+          "sha256": "d5c6e559efbfddb2b3e9ca98040478a59350e97a4888dc99a81371860455ce1f"
+        }
+      },
+      "result": {
+        "stress": {
+          "success": true,
+          "value": 75192.60213494353,
+          "expression": "solid.mises/1[Pa]",
+          "base_expression": "solid.mises",
+          "unit": "Pa",
+          "dataset": "v2_target_solution",
+          "solution_number": 1,
+          "node_tag": "v2_target_max_mises",
+          "node_kind": "MaxVolume",
+          "source": "java:MaxVolume.getReal",
+          "solution_bindings": [
+            {
+              "property": "solnum",
+              "value": "1"
+            },
+            {
+              "property": "outersolnum",
+              "value": "1"
+            }
+          ],
+          "series_values": [
+            75192.60213494353
+          ]
+        },
+        "displacement": {
+          "success": true,
+          "value": 4.981694840122855e-08,
+          "expression": "solid.disp/1[m]",
+          "base_expression": "solid.disp",
+          "unit": "m",
+          "dataset": "v2_target_solution",
+          "solution_number": 1,
+          "node_tag": "v2_target_max_displacement",
+          "node_kind": "MaxVolume",
+          "source": "java:MaxVolume.getReal",
+          "solution_bindings": [
+            {
+              "property": "solnum",
+              "value": "1"
+            },
+            {
+              "property": "outersolnum",
+              "value": "1"
+            }
+          ],
+          "series_values": [
+            4.981694840122855e-08
+          ]
+        },
+        "dataset": "v2_target_solution",
+        "solution_number": 1
+      }
+    },
+    {
+      "id": "medium-10-pos-y",
+      "family": "cylindrical_roller",
+      "geometry_group": "medium-10",
+      "status": "retained_engineering_preview",
+      "source_builder_version": "1.2.0",
+      "current_framework_reproduction_status": "not_run",
+      "requires_fresh_run": true,
+      "requires_builder_revalidation": false,
+      "promotion_eligible": false,
+      "initialize_contact": true,
+      "specification": {
+        "domain": "bearing",
+        "schema_version": "1.1",
+        "family": "cylindrical_roller",
+        "model_dimension": 3,
+        "roller_count": 10,
+        "inner_diameter_mm": 45.0,
+        "outer_diameter_mm": 90.0,
+        "bearing_width_mm": 20.0,
+        "roller_diameter_mm": 7.5,
+        "roller_length_mm": 17.0,
+        "pitch_radius_mm": 34.0,
+        "inner_race_outer_radius_mm": 29.5,
+        "outer_race_inner_radius_mm": 38.5,
+        "cage_inner_radius_mm": 29.8,
+        "cage_outer_radius_mm": 38.2,
+        "cage_pocket_clearance_mm": 0.3,
+        "cage_to_ring_axial_clearance_mm": 0.25,
+        "cage_pocket_axial_clearance_mm": 0.2,
+        "radial_clearance_mm": 1.5,
+        "roller_phase_deg": 7.5,
+        "load_direction": "+Y",
+        "target_radial_load_n": 1.0,
+        "mesh_bulk_size_mm": 5.0,
+        "mesh_contact_size_mm": 2.4,
+        "solver_relative_tolerance": 0.001
+      },
+      "evidence": {
+        "path": "reports/v2_p0_builder_1_2_initialized_20261029_target/medium-pos-y/c8c6ca01c5a7467c86e848f90ddbfee9/p0_case_evidence.json",
+        "sha256": "867864ade443a4b6affdb10d6242d9d9286f80df741d3c03009e1e28a973e5b3"
+      },
+      "artifacts": {
+        "native_plot": {
+          "path": "reports/v2_p0_builder_1_2_initialized_20261029_target/medium-pos-y/c8c6ca01c5a7467c86e848f90ddbfee9/native_audit/engineering_preview_target_1p0N_native_volume.png",
+          "sha256": "757949aff591e360dd37bf62185234a73e1a3529b362c7702455cdb9c977d34e"
+        },
+        "solved_mph": {
+          "path": "reports/v2_p0_builder_1_2_initialized_20261029_target/medium-pos-y/c8c6ca01c5a7467c86e848f90ddbfee9/artifacts/p0.medium-pos-y.c8c6ca01c5a7467c86e848f90ddbfee9/p0-medium-pos-y-c8c6ca01c5a7/solved.mph",
+          "sha256": "3236f237649394364f97e5b4952709b34fbd677566c7054da12d09b6d042806a"
+        }
+      },
+      "result": {
+        "stress": {
+          "success": true,
+          "value": 106447.94899297111,
+          "expression": "solid.mises/1[Pa]",
+          "base_expression": "solid.mises",
+          "unit": "Pa",
+          "dataset": "v2_target_solution",
+          "solution_number": 1,
+          "node_tag": "v2_target_max_mises",
+          "node_kind": "MaxVolume",
+          "source": "java:MaxVolume.getReal",
+          "solution_bindings": [
+            {
+              "property": "solnum",
+              "value": "1"
+            },
+            {
+              "property": "outersolnum",
+              "value": "1"
+            }
+          ],
+          "series_values": [
+            106447.94899297111
+          ]
+        },
+        "displacement": {
+          "success": true,
+          "value": 2.1984457225726777e-08,
+          "expression": "solid.disp/1[m]",
+          "base_expression": "solid.disp",
+          "unit": "m",
+          "dataset": "v2_target_solution",
+          "solution_number": 1,
+          "node_tag": "v2_target_max_displacement",
+          "node_kind": "MaxVolume",
+          "source": "java:MaxVolume.getReal",
+          "solution_bindings": [
+            {
+              "property": "solnum",
+              "value": "1"
+            },
+            {
+              "property": "outersolnum",
+              "value": "1"
+            }
+          ],
+          "series_values": [
+            2.1984457225726777e-08
+          ]
+        },
+        "dataset": "v2_target_solution",
+        "solution_number": 1
+      }
+    },
+    {
+      "id": "small-8-pos-y",
+      "family": "cylindrical_roller",
+      "geometry_group": "small-8",
+      "status": "retained_engineering_preview",
+      "source_builder_version": "1.1.0",
+      "current_framework_reproduction_status": "not_run",
+      "requires_fresh_run": true,
+      "requires_builder_revalidation": true,
+      "promotion_eligible": false,
+      "initialize_contact": false,
+      "specification": {
+        "domain": "bearing",
+        "schema_version": "1.1",
+        "family": "cylindrical_roller",
+        "model_dimension": 3,
+        "roller_count": 8,
+        "inner_diameter_mm": 30.0,
+        "outer_diameter_mm": 65.0,
+        "bearing_width_mm": 15.0,
+        "roller_diameter_mm": 6.0,
+        "roller_length_mm": 13.0,
+        "pitch_radius_mm": 25.0,
+        "inner_race_outer_radius_mm": 22.0,
+        "outer_race_inner_radius_mm": 28.0,
+        "cage_inner_radius_mm": 22.2,
+        "cage_outer_radius_mm": 27.8,
+        "cage_pocket_clearance_mm": 0.2,
+        "cage_to_ring_axial_clearance_mm": 0.25,
+        "cage_pocket_axial_clearance_mm": 0.2,
+        "radial_clearance_mm": 0.0,
+        "roller_phase_deg": 11.25,
+        "load_direction": "+Y",
+        "target_radial_load_n": 0.2,
+        "mesh_bulk_size_mm": 4.0,
+        "mesh_contact_size_mm": 2.0,
+        "solver_relative_tolerance": 0.001
+      },
+      "evidence": {
+        "path": "reports/v2_p0_progress_seed_20261029_target/small-pos-y/f2452b33ce1042989e01a99b39212a97/p0_case_evidence.json",
+        "sha256": "e07b4271853bb1ce13b27ea2df1e8c43d4371a4a0a3faf7d0aebbf5a63438364"
+      },
+      "artifacts": {
+        "native_plot": {
+          "path": "reports/v2_p0_progress_seed_20261029_target/small-pos-y/f2452b33ce1042989e01a99b39212a97/native_audit/engineering_preview_target_0p2N_native_volume.png",
+          "sha256": "7290cc9e5c6cfe6c33446f44ac206ba01b185ab9e7d27033c8d343467e7ff6f9"
+        },
+        "solved_mph": {
+          "path": "reports/v2_p0_progress_seed_20261029_target/small-pos-y/f2452b33ce1042989e01a99b39212a97/artifacts/p0.small-pos-y.f2452b33ce1042989e01a99b39212a97.repair1.78413e47/p0-small-pos-y-f2452b33ce10/solved.mph",
+          "sha256": "494f5052fcfac9cb41f16fa0ace9f5868b2d86c3d43f7ad232ebbf8a3b76b40e"
+        }
+      },
+      "result": {
+        "stress": {
+          "success": true,
+          "value": 424973.1102817132,
+          "expression": "solid.mises/1[Pa]",
+          "base_expression": "solid.mises",
+          "unit": "Pa",
+          "dataset": "v2_target_solution",
+          "solution_number": 1,
+          "node_tag": "v2_target_max_mises",
+          "node_kind": "MaxVolume",
+          "source": "java:MaxVolume.getReal",
+          "solution_bindings": [
+            {
+              "property": "solnum",
+              "value": "1"
+            },
+            {
+              "property": "outersolnum",
+              "value": "1"
+            }
+          ],
+          "series_values": [
+            424973.1102817132
+          ]
+        },
+        "displacement": {
+          "success": true,
+          "value": 1.5914695346005988e-05,
+          "expression": "solid.disp/1[m]",
+          "base_expression": "solid.disp",
+          "unit": "m",
+          "dataset": "v2_target_solution",
+          "solution_number": 1,
+          "node_tag": "v2_target_max_displacement",
+          "node_kind": "MaxVolume",
+          "source": "java:MaxVolume.getReal",
+          "solution_bindings": [
+            {
+              "property": "solnum",
+              "value": "1"
+            },
+            {
+              "property": "outersolnum",
+              "value": "1"
+            }
+          ],
+          "series_values": [
+            1.5914695346005988e-05
+          ]
+        },
+        "dataset": "v2_target_solution",
+        "solution_number": 1
+      }
+    },
+    {
+      "id": "baseline-12-candidate",
+      "family": "cylindrical_roller",
+      "geometry_group": "baseline-12",
+      "status": "proposed_unverified",
+      "input_source": "Current BearingSpec defaults; confirm geometry/load before a new run",
+      "current_framework_reproduction_status": "not_run",
+      "requires_input_confirmation": true,
+      "promotion_eligible": false,
+      "specification": {
+        "domain": "bearing",
+        "schema_version": "1.1",
+        "family": "cylindrical_roller",
+        "model_dimension": 3,
+        "roller_count": 12,
+        "inner_diameter_mm": 40.0,
+        "outer_diameter_mm": 80.0,
+        "bearing_width_mm": 18.0,
+        "roller_diameter_mm": 8.0,
+        "roller_length_mm": 16.0,
+        "pitch_radius_mm": 31.0,
+        "inner_race_outer_radius_mm": 27.0,
+        "outer_race_inner_radius_mm": 35.0,
+        "cage_inner_radius_mm": 27.2,
+        "cage_outer_radius_mm": 34.8,
+        "cage_pocket_clearance_mm": 0.2,
+        "cage_to_ring_axial_clearance_mm": 0.25,
+        "cage_pocket_axial_clearance_mm": 0.2,
+        "radial_clearance_mm": 0.0,
+        "roller_phase_deg": 0.0,
+        "load_direction": "+X",
+        "target_radial_load_n": 10.099982438539563,
+        "mesh_bulk_size_mm": 5.0,
+        "mesh_contact_size_mm": 2.4,
+        "solver_relative_tolerance": 0.001
+      },
+      "evidence": null
+    }
+  ]
+}

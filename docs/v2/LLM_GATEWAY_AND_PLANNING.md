@@ -46,6 +46,10 @@ Auditor 的 ID/version/kind/capability；`RegistryToolExecutor` 与轴承工作�
 Context Pack 在 Prompt 中明确标记为 untrusted quoted data。RAG 引用可追溯，但不变成执行权限
 或物理真理。
 
+生产接入是当前优先工作：用实际规格查询替代固定上下文，并通过同一 Driver 接通路由、DAG、
+执行和记忆反馈。独立检索组件或名为 retrieve 的事件不能证明生产集成已完成；
+首个可运行链路与后续模型交付见 [ROADMAP.md](ROADMAP.md)。
+
 ## 5. 受限 LLM Repair
 
 `RestrictedLLMPatchProvider` 仅返回 M3 `PatchSet`/`TextReplacement`，且只允许 Diagnosis 中的精确

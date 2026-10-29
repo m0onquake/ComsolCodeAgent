@@ -26,6 +26,10 @@
 | [0010](0010-durable-sessions-and-recyclable-comsol-worker.md) | 持久会话与可回收 COMSOL 子进程 Worker | Accepted |
 | [0011](0011-layered-engineering-preview-and-strict-physical-acceptance.md) | 分层的工程预览与严格物理验收 | Accepted |
 | [0012](0012-bearing-cage-axial-geometry-contract.md) | 保持架轴向几何合同与构建后硬门 | Accepted |
+| [0013](0013-trusted-progress-and-repair-transactions.md) | 可信载荷进度与修复事务分离 | Accepted |
+| [0014](0014-complete-cylindrical-boundary-coverage.md) | 完整圆柱接触与支承覆盖 | Accepted |
+| [0015](0015-single-direction-p0-acceptance.md) | 历史阶段关闭规则 | Superseded by 0016 |
+| [0016](0016-agent-framework-and-model-delivery-first.md) | 最小完整框架与多模型交付优先 | Accepted |
 
 ## 新建模板
 

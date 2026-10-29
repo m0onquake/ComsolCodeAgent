@@ -4,11 +4,15 @@
 
 适用范围：`comsol_agent/v2/domains/bearing/` 及其与 V2 Kernel、Memory、Repair、COMSOL Runtime 的集成
 
-兼容基线：保留当前圆柱滚子轴承 Builder 1.1、A–D Runtime、几何硬审计、逐载荷点执行、接触修复、Preview/Strict Auditor 和 Web/CLI 能力
+兼容基线：复用当前圆柱滚子轴承 Builder 1.2、A–D Runtime、几何硬审计、逐载荷点执行、接触修复、Preview/Strict Auditor 和 Web/CLI 能力；版本以代码和扩展 manifest 为准。
 
 ## 1. 目标
 
 Bearing Agent V2 必须从“固定圆柱滚子工作流”演进为“能够检索、选择、生成、验证、修复和积累经验的轴承领域 Agent”，同时不降低当前实现的确定性、安全性和真实 COMSOL 验收要求。
+
+当前交付优先级是先用现有能力跑通本文件的最小完整框架，再通过相同 Agent 入口生成多组
+不同几何模型，包含已有可复核案例。开发切片见 [ROADMAP.md](ROADMAP.md)，首批模型见
+[MODEL_CASES.md](MODEL_CASES.md)。已有组件不等于生产链路已贯通，旧阶段关闭标签不再是集成前置条件。
 
 目标架构固定为：
 
@@ -130,7 +134,7 @@ Route Resolver 必须通过 Registry snapshot 解析能力，不绑定具体实�
 
 ### 4.2 确定性 Builder 路径
 
-当前 `bearing.cylindrical-roller.builder@1.1.0` 是第一项正式能力，保持现有行为不变。新增轴承族必须独立提供：
+当前 `bearing.cylindrical-roller.builder` 是首个正式轴承族能力，版本以 Registry 为准。新增轴承族必须独立提供：
 
 - BearingSpec 子合同；
 - topology matcher；
@@ -255,19 +259,18 @@ intake
 
 ## 10. 兼容迁移顺序
 
-迁移不得阻断当前 P0：
+先交付最小完整框架，再逐步扩大模型范围：
 
-1. 按 `bearing.p0.single-direction@1.0.0` 完成至少一个方向的真实目标步与 A/B/C/D
-   工程预览验收，冻结该已验证行为基线；其余方向与小尺寸回归独立跟踪，不阻断迁移；
-2. 用真实 `HybridRetriever` 替换固定上下文，保持 Planner 输出兼容；
-3. 接入 FailureCase、VerifiedCase candidate 和 RepairCase candidate sink；
-4. 引入 Route Resolver 和 manifest DAG，用适配器调用现有 Builder/Runtime/Repair/Auditor；
-5. 将 transaction/progress checkpoint 语义加入 Runtime 合同；
-6. 增加第二个确定性轴承族，验证插件化泛化；
-7. 最后开放受控局部生成路径。
+1. 用真实 `HybridRetriever` 替换固定上下文，处理无命中和引用失效，保持 Planner 输出兼容。
+2. 接入 preview Observation、FailureCase 和严格验证后的 VerifiedCase/RepairCase candidate sink。
+3. 引入 Registry Route Resolver 和最小 manifest DAG，用适配器调用现有 Builder/Runtime/Repair/Auditor。
+4. 从同一生产入口完成一个真实模型的需求→检索→路由→执行→审计→记忆反馈，避免只有独立组件演示。
+5. 用该框架复现现有可复核工况，再交付至少三组不同几何配置；不同载荷方向不算不同几何模型。
+6. 通过独立插件增加第二轴承族，最后再开放受控局部生成路径。
 
-上述 P0 覆盖范围由用户于 2026-10-29 明确调整，见
-[ADR 0015](adr/0015-single-direction-p0-acceptance.md)。个案物理审计与严格记忆晋升门不变。
+可信 transaction/progress checkpoint 已是现有 Runtime 合同，迁移时保持，不再列为尚待实现的步骤。
+不要求补齐旧报告或先完成全方向矩阵，见 [ADR 0016](adr/0016-agent-framework-and-model-delivery-first.md)。
+个案物理审计与严格记忆晋升门保持不变。
 每一步都必须运行现有非 COMSOL 回归和相应真实 COMSOL gate。若新编排与旧行为不一致，以真实执行、审计合同和本文件的不变量为判定依据。
 
 ## 11. 目标架构验收标准

@@ -280,7 +280,7 @@ Solver Strategy 或轴承物理 Auditor；这些由 M6/M7 扩展注入，严格�
 M6 真实门只触发安全、可预测的 API/property 错误并局部修复，不运行轴承物理回归。执行与修复
 边界见 [ADR 0006](adr/0006-diagnosis-bounded-repair-and-worker-execution.md)。
 
-## 16. M6 P0 合同与恢复故障加固
+## 16. 修复合同与恢复故障加固
 
 - `RepairExecutionContext` 提供当前 Agent/COMSOL/Builder 版本、已满足前置条件、Goal/Policy
   强制门禁以及已消耗 solve/核时；未知的必需版本不视为兼容；
@@ -317,10 +317,8 @@ Runtime 仍区分 B configured checkpoint、C solve 和 D strict audit。
 build/topology 派生字段，但仍强制 model、stage、COMSOL/runtime/backend、Builder 和
 snapshot 版本一致。
 
-进程内 MPh 调用的强取消风险仍存在：2026-08-24 的 `-Y / 10 N` 真实覆盖运行
-正确跳过 A/B，但 C 在 1200 s 超时且 `termination_confirmed=false`。该运行是失败
-证据，不得用于声明 -Y/10 N 物理支持；也说明生产环境仍需要可回收进程
-Worker 才能提供确定硬取消。
+进程内 MPh 调用不能靠线程取消证明硬终止。termination_confirmed=false 时保留隔离状态，
+不能据此声明某个载荷方向可用；生产入口使用可回收进程 Worker 提供确定硬取消。
 
 ## 18. M9 可回收进程 Worker
 
@@ -329,6 +327,6 @@ spawn-safe factory 在子进程内构建 Registry snapshot、PinnedExecutionCata
 不一致时在 COMSOL 前拒绝。`RecyclableProcessWorkerExecutor` 只有在 terminate/join/kill 确认子进程
 退出后才报告硬取消成功，后续调用创建新 PID，不复用旧模型状态。
 
-确定性测试已覆盖完整 A–D child-owned 状态、阻塞调用取消和进程重建。2026-08-26
-的真实 gate 在 C solve `running` 后取消，确认子进程终止、无 solved artifact，且后续新 COMSOL
-lifecycle 通过；[ADR 0010](adr/0010-durable-sessions-and-recyclable-comsol-worker.md) 因此 Accepted。
+相关测试必须覆盖 A–D child-owned 状态、阻塞调用取消和进程重建。真实运行的终止与恢复
+以本次进程状态及结构化结果为准，不依赖旧 gate 描述。
+进程边界决策见 [ADR 0010](adr/0010-durable-sessions-and-recyclable-comsol-worker.md)。

@@ -2,10 +2,9 @@
 
 ## 1. 当前发布状态
 
-当前状态是 **M9 release candidate / not released**。非 COMSOL 套件、持久会话、真实 HTTP/SSE
-传输、进程 Worker 和真实阻塞 solve 强取消已有证据；规定的全量 COMSOL/物理矩阵与全仓
-Ruff 尚未通过。
-因此不得使用 `complete`、生产就绪或扩大 verified bearing envelope 的表述。
+本文件提供发布与回滚操作约束，不以旧报告推定当前生产就绪状态。
+当前优先交付最小完整 Agent 和多模型工程预览，见 [ROADMAP.md](ROADMAP.md)；
+工程演示可以按自己的范围交付，生产发布与扩大 verified 范围仍须独立验证。
 
 ## 2. Release candidate 变化
 
@@ -25,8 +24,8 @@ Ruff 尚未通过。
 export COMSOL_AGENT_V2_SESSION_DIR=/durable/comsol-agent/v2-sessions
 export COMSOL_AGENT_V2_OUTPUT_ROOT=/durable/comsol-agent/v2-runs
 export COMSOL_AGENT_COMSOL_VERSION=6.2
-export COMSOL_AGENT_COMSOL_CORES=1
-export COMSOL_AGENT_V2_TIMEOUT_SECONDS=2400
+export COMSOL_AGENT_COMSOL_CORES=4
+export COMSOL_AGENT_V2_TIMEOUT_SECONDS=5400
 ```
 
 两个目录必须位于有配额监控的持久卷。单个严格轴承运行可能生成两份约 0.5 GB 的 solved MPH，
@@ -48,8 +47,8 @@ export COMSOL_AGENT_V2_TIMEOUT_SECONDS=2400
 .venv/bin/python scripts/run_v2_m9_cancel_gate.py --cores 1 --timeout-seconds 2400 --cancel-delay-seconds 2
 ```
 
-最后一条是显式付费/耗时 gate，会调用真实 LLM 和 COMSOL。只有 A–D、restart replay、artifact 哈希
-和 M9 报告全部通过才可发布。
+真实 gate 会消耗 LLM/COMSOL 资源。生产发布需独立验证其声明范围内的 A–D、restart replay、
+取消、artifact 哈希与部署配置；工程演示交付按当前路线图和模型规则验证。
 
 ## 5. 回滚方案
 
@@ -66,8 +65,8 @@ export COMSOL_AGENT_V2_TIMEOUT_SECONDS=2400
 回滚不会自动删除新 artifact，也不会自动晋升/降级 memory。需要清理时按精确 Run ID 审核并保留
 紧凑证据；禁止对 `reports/`、工作区根或未解析变量做宽泛递归删除。
 
-## 6. 已知阻塞与复现
+## 6. 当前资源与证据检查
 
-截至 2026-08-27，本机仅余约 382 MiB；物理 gate 在 D 保存 solved MPH 时失败。复现证据和
-命令见 [M9_ACCEPTANCE_REPORT.md](M9_ACCEPTANCE_REPORT.md)。释放足够空间后必须创建新 Run；不得
-从失败目录复制历史 solved MPH 补齐。
+每次运行前检查当前磁盘、许可和进程状态，不沿用旧机器资源快照。
+空间不足或保存失败时保留结构化错误与已有 checkpoint；修复环境后创建新 Run，
+不得复制历史 solved MPH 补齐本次结果。有效模型入口见 [MODEL_CASES.md](MODEL_CASES.md)。

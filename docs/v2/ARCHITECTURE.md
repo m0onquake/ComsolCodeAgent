@@ -11,6 +11,10 @@ V2 不等同于“生成 COMSOL 代码的聊天机器人”。代码生成只是
 目标架构；现有圆柱滚子 Builder、Runtime、Repair 和 Auditor 通过兼容适配器迁移，不允许以
 架构重构为由降低真实 COMSOL 或物理审计门槛。
 
+当前实施以最小完整 Agent 链路与多模型交付为优先，见 [ROADMAP.md](ROADMAP.md) 与
+[MODEL_CASES.md](MODEL_CASES.md)。现有组件经适配器复用；旧阶段标签和历史报告不作为
+集成前置依赖，也不能充当本次运行正确性的证据。
+
 ## 2. 架构不变量
 
 1. Kernel 与具体轴承类型解耦。
@@ -329,7 +333,7 @@ Repair Rule 与 Solver Strategy 是独立扩展 kind；`NON_CONVERGENCE` 只进�
 Kernel 不导入 `repair/`，也没有 COMSOL 错误字符串或轴承分支。决策见
 [ADR 0006](adr/0006-diagnosis-bounded-repair-and-worker-execution.md)。
 
-M6 P0 加固将声明式合同接入真实执行：固定扩展快照提供运行版本，`RepairExecutionContext` 提供
+修复执行层将声明式合同接入真实执行：固定扩展快照提供运行版本，`RepairExecutionContext` 提供
 Builder 版本、前置条件、强制门禁和已消耗 solver 预算，`RepairExecutionLimits` 把剩余额度与验收
 要求传给受控 executor。成功条件由 Policy/Goal 最低门禁与候选附加门禁取并集；checkpoint、commit
 和 rollback 二级故障均产生结构化终态，未确认回滚必须人工恢复。决策见

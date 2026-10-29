@@ -1,10 +1,16 @@
 # COMSOL Agent V2 文档地图
 
+当前目标：先跑通用户规划的 Agent 完整框架，再通过同一入口生成多组不同轴承模型，包含已有
+可复核案例。先读 [ROADMAP.md](ROADMAP.md)、[BEARING_AGENT_ARCHITECTURE_V2.md](BEARING_AGENT_ARCHITECTURE_V2.md)
+和 [MODEL_CASES.md](MODEL_CASES.md)。开发文档不再以旧阶段验收或历史报告补齐作为前置条件。
+
 ## 文档职责
 
 | 文档 | 负责回答的问题 |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | V2 是什么，核心组件如何协作，哪些边界不能破坏？ |
+| [BEARING_AGENT_ARCHITECTURE_V2.md](BEARING_AGENT_ARCHITECTURE_V2.md) | 轴承 Agent 的检索、路由、执行、修复和记忆闭环如何贯通？ |
+| [MODEL_CASES.md](MODEL_CASES.md) / [model_cases.json](model_cases.json) | 首批生成哪些模型，哪些旧案例仍可复核，哪些配置还需重验？ |
 | [EXTENSION_SYSTEM.md](EXTENSION_SYSTEM.md) | Function、MCP、Skill、Hook、规则和确定性路径如何动态增删？ |
 | [TOOLS_MCP_SKILLS.md](TOOLS_MCP_SKILLS.md) | Function、MCP、Skill 的执行与权限边界是什么？ |
 | [MEMORY_AND_RAG.md](MEMORY_AND_RAG.md) | Agent 记住什么、如何检索、何时可信、何时失效？ |
@@ -14,7 +20,7 @@
 | [WEB_CLI_OBSERVABILITY.md](WEB_CLI_OBSERVABILITY.md) | M8 如何展示事件、区分状态并提供 Web/CLI 控制？ |
 | [NEW_BEARING_FAMILY_PLUGIN_GUIDE.md](NEW_BEARING_FAMILY_PLUGIN_GUIDE.md) | 如何新增轴承族插件而不污染 Kernel，并完成真实验收？ |
 | [M9_RELEASE_MIGRATION_ROLLBACK.md](M9_RELEASE_MIGRATION_ROLLBACK.md) | M9 如何发布、迁移持久状态和安全回滚？ |
-| [M9_ACCEPTANCE_REPORT.md](M9_ACCEPTANCE_REPORT.md) | 当前 M9 证据、指标、未通过项和复现命令是什么？ |
+| [M9_ACCEPTANCE_REPORT.md](M9_ACCEPTANCE_REPORT.md) | 当前框架交付基础、集成缺口和有效案例入口是什么？ |
 | [THIRD_PARTY_COMSOL_RUNTIME.md](THIRD_PARTY_COMSOL_RUNTIME.md) | M5 评估了哪些本地/外部实现及其许可证？ |
 | [TEST_AND_ACCEPTANCE.md](TEST_AND_ACCEPTANCE.md) | 如何证明代码、运行和物理结果正确？ |
 | [ROADMAP.md](ROADMAP.md) | 应按什么依赖顺序开发，每个里程碑交付什么？ |

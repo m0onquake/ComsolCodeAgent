@@ -41,5 +41,5 @@ C 求解前检查实际 COMSOL 域数、保持架连通性、pair registry，以
 - 单元测试覆盖多种轴承宽/滚子长组合、无法连通的保持架、自动 pair/`dcnt*` 拒绝和
   Intake 用户确认。
 - 修改范围 Ruff 和完整非 COMSOL pytest 必须通过。
-- 使用唯一模型名和隔离 artifact 目录运行全新 COMSOL A/B 几何矩阵；仅在该门通过后进入
-  P0 小尺寸 +Y 和四方向求解回归。
+- 使用唯一模型名和隔离 artifact 目录运行必要的新鲜 A/B 几何验证，再执行该模型的目标求解与审计。
+  首批模型范围按 [ADR 0016](0016-agent-framework-and-model-delivery-first.md) 跟踪，不要求先补齐历史方向矩阵。
