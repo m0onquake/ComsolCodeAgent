@@ -257,7 +257,8 @@ intake
 
 迁移不得阻断当前 P0：
 
-1. 先完成小尺寸 `+Y/0.2 N` 和四方向 C/D 回归，冻结现有行为基线；
+1. 按 `bearing.p0.single-direction@1.0.0` 完成至少一个方向的真实目标步与 A/B/C/D
+   工程预览验收，冻结该已验证行为基线；其余方向与小尺寸回归独立跟踪，不阻断迁移；
 2. 用真实 `HybridRetriever` 替换固定上下文，保持 Planner 输出兼容；
 3. 接入 FailureCase、VerifiedCase candidate 和 RepairCase candidate sink；
 4. 引入 Route Resolver 和 manifest DAG，用适配器调用现有 Builder/Runtime/Repair/Auditor；
@@ -265,6 +266,8 @@ intake
 6. 增加第二个确定性轴承族，验证插件化泛化；
 7. 最后开放受控局部生成路径。
 
+上述 P0 覆盖范围由用户于 2026-10-29 明确调整，见
+[ADR 0015](adr/0015-single-direction-p0-acceptance.md)。个案物理审计与严格记忆晋升门不变。
 每一步都必须运行现有非 COMSOL 回归和相应真实 COMSOL gate。若新编排与旧行为不一致，以真实执行、审计合同和本文件的不变量为判定依据。
 
 ## 11. 目标架构验收标准

@@ -461,6 +461,22 @@ verified memory 的 Definition of Done；它们仍要求 `strict_verified`。
 
 ## 3. 状态维护
 
+### 当前状态：P0 已完成，进入后续架构集成
+
+2026-10-29 用户明确将 P0 调整为单方向目标验收，合同为
+`bearing.p0.single-direction@1.0.0`。Builder 1.2 中等规格 -X/1 N 已完成真实
+A/B/C/D 工程预览，目标数值、同解原生图与 solved MPH 哈希齐备，因此 P0 为 `complete`。
+原四方向/小尺寸完整覆盖改为非阻断回归；不能据此扩大 verified 参数或方向范围。
+M9 和整个 V2 目标仍未完成，后续按真实 HybridRetriever、记忆候选 sink、
+Route Resolver、manifest DAG 顺序推进，继续保留严格物理审计与 MemoryGovernance。
+
+决策见 [ADR 0015](adr/0015-single-direction-p0-acceptance.md)，关闭依据见
+[单方向验收索引](evidence/p0-single-direction-acceptance-20261029.json)。
+
+### 历史进展（覆盖范围修订前）
+
+以下 `in_progress` 和矩阵阻断记录保留为历史；当前 P0 状态以上节及 ADR 0015 为准。
+
 2026-10-29 P0 可信进度恢复加固正在进行：增加 transaction/progress checkpoint
 合同、注册 continuation 的逐点最小可信门及跨候选恢复；实际事务路径绑定到 Repair limits。
 Kernel 保持领域中立。新鲜小尺寸 +Y 最小诊断与完整非 COMSOL 回归独立记录，

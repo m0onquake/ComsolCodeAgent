@@ -78,6 +78,15 @@ provenance；这不使旧 COMSOL checkpoint 恢复相容性。
 
 ## 4. Auditor
 
+当前 P0 状态（2026-10-29）：**complete，按用户修订的单方向工程预览标准验收**。
+至少一个受支持方向完成真实目标径向载荷、A/B/C/D、既有个案审计及图/MPH 证据即可关闭；
+Builder 1.2 的 -X/1 N 已满足。其余方向/尺寸回归不再阻断检索、记忆和 DAG 集成，
+但不得声称它们均已验证；严格物理门和 VerifiedCase 晋升规则保持不变。
+见 [ADR 0015](adr/0015-single-direction-p0-acceptance.md) 与
+[单方向关闭索引](evidence/p0-single-direction-acceptance-20261029.json)。
+
+以下为验收范围修订前的逐轮历史；其中的矩阵阻断/未完成表述不代表当前 P0 状态。
+
 2026-10-29 的 P0 进度恢复加固增加事务/进度检查点语义。每个成功载荷点通过
 `bearing.progress-trust@1.0.0` 校验实际 geometry/material/pair/载荷表达式指纹、
 `solid.mises/1[Pa]`、`solid.disp/1[m]` 及对应 dataset/solution 后，才可作为下一

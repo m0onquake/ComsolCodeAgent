@@ -93,7 +93,29 @@ bce4fd27dcbe403fb225e5475f9cba39/v2_m8_web_e2e.json`。该失败证明方向性�
 
 ## 3. 常用本地命令
 
-### P0 可信进度补充门
+### P0 当前关闭标准：单方向目标验收
+
+生效日期：2026-10-29。根据用户明确调整，采用
+`bearing.p0.single-direction@1.0.0`：**至少一个受支持方向施加指定径向载荷，
+完成本次真实 COMSOL 目标步与 A/B/C/D，并通过 2.6 的工程预览个案验收，
+即可将 P0 标记为 `complete`。** 应力是计算结果；不能仅有收敛消息或部分载荷点。
+
+该案例仍须具有通过的结构审计、目标应力和有限位移、同 dataset/solution 的原生图、
+solved MPH、版本及 SHA-256 证据。既有应力范围、超时、保护输入、可信进度、
+有界修复与回滚合同保持不变。四方向全部通过和小尺寸专项重验改为非阻断后续回归，
+不再作为 P0 关闭或检索、记忆、DAG 集成的前置条件。
+
+当前结论：**P0 已按此标准完成**，依据为 Builder 1.2 的中等规格 -X/1 N
+工程预览通过案例。决定及精确证据见
+[ADR 0015](adr/0015-single-direction-p0-acceptance.md) 和
+[单方向关闭索引](evidence/p0-single-direction-acceptance-20261029.json)。
+P0 完成不等于全方向覆盖、M9 全部完成或 `strict_verified`；VerifiedCase 晋升仍必须
+通过原严格物理审计与 MemoryGovernance。
+
+### P0 可信进度补充门与历史记录
+
+以下记录保留修订前的矩阵要求和逐轮结果；历史中的 P0 未完成/阻断表述不再是当前状态，
+以本节上方单方向合同为准。
 
 事务 checkpoint、已验证 progress checkpoint 和最后尝试点必须分别可追踪。
 下一修复候选应从最新相容可信进度加载；NaN/Inf、错误实际载荷、受保护输入变化、
@@ -105,7 +127,7 @@ bce4fd27dcbe403fb225e5475f9cba39/v2_m8_web_e2e.json`。该失败证明方向性�
 .venv/bin/python scripts/run_v2_p0_contact_regression.py --case small-pos-y --output-root reports/v2_p0_progress_20261029_diagnostic --cores 4 --timeout-seconds 5400 --comsol-version 6.2 --diagnostic-stop-after-n 0.004
 ```
 
-完整目标与四方向矩阵必须另行运行，诊断或部分收敛不能替代 P0 的最终验收。
+诊断或部分收敛不能替代单方向完整目标验收。四方向矩阵继续独立跟踪，不阻断 P0 关闭。
 
 2026-10-29 的 -X 失败暴露选择非空检查的局限：滚道 destination 可以非空但仅覆盖
 正 X 半侧。只读传力诊断记录约 1 N 引导弹簧项、零外圈反力和零滚子传力，

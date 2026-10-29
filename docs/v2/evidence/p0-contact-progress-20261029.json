@@ -1,7 +1,10 @@
 {
   "schema_version": "1.0",
   "date": "2026-10-29",
-  "p0_status": "in_progress",
+  "p0_status": "complete",
+  "acceptance_policy": "bearing.p0.single-direction@1.0.0",
+  "closure_index": "docs/v2/evidence/p0-single-direction-acceptance-20261029.json",
+  "status_note": "User revised the milestone coverage on 2026-10-29. Single-direction target engineering_preview acceptance is sufficient; prior matrix-blocking statements below are historical. Strict verification and memory promotion rules are unchanged.",
   "promotion_eligible": false,
   "acceptance_mode": "engineering_preview",
   "builder_1_2_positive_y_initial_timeout": {
@@ -45,7 +48,7 @@
     "bounds_absolute_tolerance_mm": 0.00001,
     "first_probe": "reports/v2_bearing_geometry_gate_1_2/geometry-gate-index-f375b2e248ed431daa319aa12b2cd052.json",
     "first_probe_note": "Bounds were complete; the initial 1e-6 relative area tolerance rejected numerical curved-surface measurement error below 8e-5. Calibrated the new geometry metric to 1e-3; no existing physical threshold changed.",
-    "target_acceptance": "pending fresh Builder 1.2 target matrix"
+    "target_acceptance": "single-direction accepted; full matrix remains nonblocking coverage followup"
   },
   "builder_1_2_negative_x_run": {
     "run_id": "p0.medium-neg-x.521a204e94de4087832978cde8a594b2",
@@ -244,6 +247,7 @@
     "reproduction_command": ".venv/bin/python scripts/run_v2_p0_contact_regression.py --case small-pos-y --output-root reports/v2_p0_progress_seed_20261029_target --cores 4 --timeout-seconds 5400 --comsol-version 6.2"
   },
   "medium_matrix": {
+    "scope": "Historical Builder 1.1 matrix snapshot; superseded for current P0 closure by the single-direction policy and Builder 1.2 evidence above",
     "acceptance_mode": "engineering_preview",
     "promotion_eligible": false,
     "same_specification_except_direction": true,
@@ -277,5 +281,6 @@
     ],
     "pending_cases": ["medium-neg-x", "medium-pos-y", "medium-neg-y"]
   },
-  "pending_gates": ["fresh same-medium-model -X +Y -Y target acceptance"]
+  "pending_gates": [],
+  "nonblocking_followups_index": "docs/v2/evidence/p0-single-direction-acceptance-20261029.json"
 }
