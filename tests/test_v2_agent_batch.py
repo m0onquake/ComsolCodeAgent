@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scripts.run_v2_agent_delivery import run_batch, select_cases
+from scripts.run_v2_agent_delivery import delivery_checks, run_batch, select_cases
 
 
 @pytest.mark.parametrize("ids", [["unknown"], ["medium-10-pos-y", "medium-10-pos-y"]])
@@ -66,3 +66,32 @@ async def test_shared_store_excludes_concurrent_invocations(tmp_path):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with pytest.raises(RuntimeError, match="another delivery"):
             await run_batch(output_root=tmp_path, memory_path=memory, case_ids=["medium-10-neg-x"])
+
+
+def test_lifecycle_alone_cannot_replace_finite_target_results():
+    case = select_cases(["medium-10-neg-x"])[0]
+    checks, _ = delivery_checks(case, {"verification_level": "engineering_preview_accepted"}, [])
+    assert checks["finite_target_results"] is False
+    assert not all(checks.values())
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_termination_stops_remaining_cases(tmp_path):
+    called = []
+
+    async def deliver(case, **kwargs):
+        called.append(case["id"])
+        return {
+            "case_id": case["id"],
+            "success": False,
+            "failure": {"termination_confirmed": False},
+        }
+
+    batch = await run_batch(
+        output_root=tmp_path,
+        memory_path=tmp_path / "memory.json",
+        case_ids=["medium-10-neg-x", "small-8-pos-y"],
+        deliver=deliver,
+    )
+    assert called == ["medium-10-neg-x"]
+    assert batch["stopped_reason"] == "unconfirmed_worker_termination"

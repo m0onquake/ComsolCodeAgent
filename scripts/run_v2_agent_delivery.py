@@ -7,6 +7,7 @@ import asyncio
 import fcntl
 import hashlib
 import json
+import math
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
@@ -72,7 +73,16 @@ def delivery_checks(case: dict, snapshot: dict, events: list[dict]) -> tuple[dic
         if r["observation"]["success"]
     ]
     spec = snapshot.get("specification") or {}
+    stress, displacement = result.get("stress") or {}, result.get("displacement") or {}
+    finite_results = all(
+        isinstance(field.get("value"), (int, float))
+        and math.isfinite(field["value"])
+        and field.get("success") is True
+        and field.get("expression") == expression
+        for field, expression in ((stress, "solid.mises/1[Pa]"), (displacement, "solid.disp/1[m]"))
+    )
     checks = {
+        "finite_target_results": finite_results,
         "specification_matches": all(spec.get(k) == v for k, v in case["specification"].items()),
         "engineering_preview_accepted": snapshot.get("verification_level")
         == "engineering_preview_accepted",
