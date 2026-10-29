@@ -49,10 +49,15 @@ def write_bearing_feedback(
                 "promotion_eligible": False,
                 "failure_reason": manifest.failure_reason,
                 "checkpoints": manifest.checkpoints,
-                "artifacts": [ArtifactRef(uri=str(evidence_path), sha256=digest).model_dump()],
+                "artifacts": [
+                    ArtifactRef(uri=str(evidence_path), sha256=digest).model_dump(),
+                    *(item.model_dump() for item in manifest.artifacts),
+                ],
             },
             provenance=MemoryProvenance(
                 run_id=manifest.trace_id,
+                git_commit=manifest.versions.get("git"),
+                code_hash=next(iter(manifest.code_hashes.values()), None),
                 comsol_version=compatibility.comsol_version,
                 agent_version=compatibility.agent_version or "2.0",
                 agent_schema=manifest.schema_version,

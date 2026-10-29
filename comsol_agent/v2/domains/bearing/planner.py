@@ -128,7 +128,12 @@ class BearingPlanner:
             raise ValueError("plan must retain at least one supplied RAG citation")
         if not set(draft.cited_context_ids) <= allowed_citations:
             raise ValueError("plan cites context records that were not supplied")
-        plan = _execution_plan(goal, requested, current, authoritative, registry_snapshot)
+        plan = BearingRouteResolver(registry_snapshot).resolve(
+            goal=goal,
+            requested=requested,
+            current=current,
+            route=authoritative,
+        )
         return BearingPlanningResult(
             plan=plan,
             change_set=change_set,
@@ -136,6 +141,23 @@ class BearingPlanner:
             cited_context_ids=draft.cited_context_ids,
             model_response=response,
         )
+
+
+class BearingRouteResolver:
+    """Resolve policy-selected routes exclusively against the fixed Registry."""
+
+    def __init__(self, snapshot: ExtensionSnapshot):
+        self.snapshot = snapshot
+
+    def resolve(self, *, goal, requested, current, route) -> Plan:
+        expected = (
+            PlannedRoute.DETERMINISTIC_REBUILD
+            if current is None
+            else _planned_route(classify_changes(current, requested).route)
+        )
+        if route != expected:
+            raise ValueError("route conflicts with authoritative change classification")
+        return _execution_plan(goal, requested, current, route, self.snapshot)
 
 
 def _planned_route(route: ChangeRoute) -> PlannedRoute:

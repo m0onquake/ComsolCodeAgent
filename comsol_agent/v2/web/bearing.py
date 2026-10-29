@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -370,6 +371,24 @@ class BearingV2Driver:
                     event_bus=event_bus,
                 ).run(goal, planner.plan)
                 manifest.versions.update(dict(snapshot.versions))
+                manifest.versions.update(
+                    {
+                        "agent": "2.0",
+                        "comsol": self.comsol_version,
+                        "bearing_schema": BEARING_SCHEMA_VERSION,
+                        "git": subprocess.check_output(
+                            ["git", "rev-parse", "HEAD"],
+                            cwd=Path(__file__).resolve().parents[3],
+                            text=True,
+                        ).strip(),
+                    }
+                )
+                for filename in ("builder.py", "workflow.py", "memory_feedback.py"):
+                    source = Path(__file__).resolve().parents[1] / "domains" / "bearing" / filename
+                    with source.open("rb") as stream:
+                        manifest.code_hashes[str(source)] = hashlib.file_digest(
+                            stream, "sha256"
+                        ).hexdigest()
                 manifest.routing_decisions.append(planner.route.value)
                 manifest.trace_events.append(
                     {
