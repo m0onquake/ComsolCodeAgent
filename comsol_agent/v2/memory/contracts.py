@@ -25,6 +25,8 @@ class MemoryLayer(StrEnum):
 
 
 class MemoryType(StrEnum):
+    OBSERVATION = "observation"
+    FAILURE_CASE = "failure_case"
     VERIFIED_CASE = "verified_case"
     REPAIR_CASE = "repair_case"
     API_RULE = "api_rule"

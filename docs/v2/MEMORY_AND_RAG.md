@@ -277,3 +277,7 @@ data。输出必须引用实际提供的 record id，未提供引用、缺失引
 查询包含本次自然语言、完整规格、变更集、拓扑/构建签名、版本及验收模式。
 `LocalMemoryReferences` 在许可根目录内重新读取引用并核对 SHA-256；空库返回空 ContextPack，
 确定性建模仍可继续。查询、命中、拒绝与耗时携带本次 turn ID，保留到事件与 RunManifest。
+
+生产反馈新增 observation 和 failure_case，经治理进入 candidate，仅作为观察检索。
+严格成功且证据完整才构造 VerifiedCase candidate，自动晋升保持关闭。
+execution_manifest 保存反馈前证据，run_manifest 保存最终写入状态。
