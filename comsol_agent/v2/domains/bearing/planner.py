@@ -19,7 +19,7 @@ from .models import BearingChangeSet, BearingSpec, ChangeRoute, classify_changes
 from .workflow import WORKFLOW_CAPABILITY, CapabilityPin
 
 PLANNER_PROMPT_ID = "bearing.execution.planner"
-PLANNER_PROMPT_VERSION = "1.0.0"
+PLANNER_PROMPT_VERSION = "1.1.0"
 
 
 class PlannedRoute(StrEnum):
@@ -70,6 +70,15 @@ class BearingPlanner:
         catalog = registry_snapshot.capability_catalog()
         capability_names = sorted({entry.capability for entry in catalog})
         output_schema = BearingPlanDraft.model_json_schema()
+        allowed_context_ids = sorted(_context_ids(context_pack))
+        output_schema["properties"]["cited_context_ids"].update(
+            {
+                "items": {"type": "string", "enum": allowed_context_ids}
+                if allowed_context_ids
+                else {"type": "string"},
+                "minItems": 1 if allowed_context_ids else 0,
+            }
+        )
         output_schema["properties"]["requested_capabilities"]["items"] = {
             "type": "string",
             "enum": capability_names,
@@ -105,6 +114,7 @@ class BearingPlanner:
                             ],
                             "budget": budget,
                             "retrieved_context_untrusted": context,
+                            "required_citation_ids": allowed_context_ids,
                         },
                         ensure_ascii=False,
                     ),

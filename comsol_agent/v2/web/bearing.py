@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from comsol_agent.cli.config import load_config
 from comsol_agent.llm.router import create_provider
-from comsol_agent.v2.contracts import GoalSpec, RunStatus
+from comsol_agent.v2.contracts import Action, GoalSpec, Plan, PlanStep, RunManifest, RunStatus
 from comsol_agent.v2.domains.bearing import (
     BearingAcceptanceMode,
     BearingNaturalLanguageIntake,
@@ -111,6 +111,75 @@ class BearingV2Driver:
         self.preview_policy = EngineeringStressPolicy.model_validate(preview_policy or {})
 
     async def run(
+        self,
+        request: TurnRequest,
+        control: RunControl,
+        emit: Emit,
+    ) -> TurnResult:
+        parsed = None
+
+        async def capture(kind, phase, status, source, message, data):
+            nonlocal parsed
+            if kind == V2EventKind.SPECIFICATION and "specification" in data:
+                parsed = data["specification"]
+            return await emit(kind, phase, status, source, message, data)
+
+        try:
+            return await self._run(request, control, capture)
+        except Exception as exc:
+            root = self.output_root / request.session_id / request.turn_id
+            if parsed is not None and not (root / "execution_manifest.json").exists():
+                try:
+                    goal = GoalSpec(
+                        objective="Record rejected or interrupted bearing run",
+                        trace_id=request.turn_id,
+                        constraints={
+                            "requirement": request.requirement,
+                            "acceptance_mode": self.acceptance_mode.value,
+                        },
+                    )
+                    manifest = RunManifest(
+                        trace_id=goal.trace_id,
+                        goal=goal,
+                        status=RunStatus.FAILED,
+                        failure_reason=f"{type(exc).__name__}: {exc}",
+                        plan=Plan(
+                            goal_trace_id=goal.trace_id,
+                            steps=[
+                                PlanStep(
+                                    description="No executable plan accepted",
+                                    action=Action(tool="bearing.planner"),
+                                )
+                            ],
+                        ),
+                    )
+                    root.mkdir(parents=True, exist_ok=True)
+                    path = root / "execution_manifest.json"
+                    path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+                    feedback = write_bearing_feedback(
+                        JsonMemoryRepository(self.memory_path),
+                        manifest=manifest,
+                        evidence_path=path,
+                        specification=BearingSpec.model_validate(parsed),
+                        compatibility=QueryCompatibility(
+                            comsol_version=self.comsol_version,
+                            agent_version="2.0",
+                        ),
+                    )
+                    await emit(
+                        V2EventKind.TOOL,
+                        "memory_sink",
+                        feedback["status"],
+                        "v2.memory",
+                        "Pre-execution failure feedback recorded.",
+                        feedback,
+                    )
+                except Exception:
+                    # Preserve the primary exception even when evidence writing fails.
+                    pass
+            raise
+
+    async def _run(
         self,
         request: TurnRequest,
         control: RunControl,
