@@ -1,3 +1,5 @@
+import pytest
+
 from comsol_agent.v2.contracts import Action, GoalSpec, Plan, PlanStep, RunManifest, RunStatus
 from comsol_agent.v2.domains.bearing.memory_feedback import write_bearing_feedback
 from comsol_agent.v2.domains.bearing.models import BearingSpec
@@ -80,3 +82,42 @@ def test_write_failure_is_observable_and_preserves_run_failure(tmp_path):
     )
     assert result["status"] == "failed"
     assert manifest.failure_reason == "original solver error"
+
+
+@pytest.mark.asyncio
+async def test_rejected_planner_writes_failure_without_starting_comsol(tmp_path):
+    from comsol_agent.v2.memory import JsonMemoryRepository
+    from comsol_agent.v2.web.bearing import BearingV2Driver
+    from comsol_agent.v2.web.contracts import V2EventKind
+    from comsol_agent.v2.web.session import RunControl, TurnRequest
+
+    driver = BearingV2Driver(output_root=tmp_path)
+    events = []
+
+    async def reject(request, control, emit):
+        await emit(
+            V2EventKind.SPECIFICATION,
+            "intake",
+            "passed",
+            "test",
+            "parsed",
+            {
+                "specification": BearingSpec().model_dump(
+                    mode="json", exclude={"topology_signature", "build_signature"}
+                )
+            },
+        )
+        raise ValueError("missing planner citation")
+
+    async def emit(*args):
+        events.append(args)
+
+    driver._run = reject
+    with pytest.raises(ValueError, match="missing planner citation"):
+        await driver.run(
+            TurnRequest("session", "turn", "requirement", "live", None, None), RunControl(), emit
+        )
+    record = JsonMemoryRepository(driver.memory_path).require("bearing-feedback-turn")
+    assert record.type.value == "failure_case"
+    assert record.structured["failure_reason"] == "ValueError: missing planner citation"
+    assert events[-1][1] == "memory_sink"

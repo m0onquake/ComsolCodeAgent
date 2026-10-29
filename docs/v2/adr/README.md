@@ -30,6 +30,7 @@
 | [0014](0014-complete-cylindrical-boundary-coverage.md) | 完整圆柱接触与支承覆盖 | Accepted |
 | [0015](0015-single-direction-p0-acceptance.md) | 历史阶段关闭规则 | Superseded by 0016 |
 | [0016](0016-agent-framework-and-model-delivery-first.md) | 最小完整框架与多模型交付优先 | Accepted |
+| [0017](0017-minimal-delivery-dag-and-feedback.md) | 最小交付 DAG 与运行反馈 | Accepted |
 
 ## 新建模板
 
