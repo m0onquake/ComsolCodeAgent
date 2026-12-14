@@ -40,6 +40,8 @@ bounded repair loops, and independently testable domain plugins.
   when starting a new development conversation.
 - Record cross-cutting or difficult-to-reverse decisions as
   [architecture decision records](docs/v2/adr/README.md).
+- Check the current [M9 acceptance report](docs/v2/M9_ACCEPTANCE_REPORT.md) before treating
+  V2 as release-ready; it lists fresh evidence and any unpassed runtime gates.
 
 ## Installation
 
@@ -111,12 +113,27 @@ comsol-agent --provider openai --model gpt-4o
 
 ### Web showcase
 
-The repository includes a local presentation UI with two modes:
+The repository includes a local presentation UI with three modes:
 
 - **Case replay** uses the existing strict 12-roller COMSOL artifacts under
   `runtime_smoke/` and completes deterministically for screen recording.
 - **Live run** sends the requirement to the same `AgentLoop` used by the CLI and
   streams tool calls, results, generated code, images, and audit artifacts over SSE.
+  Cylindrical-roller bearing requests are routed through the strict parameter contract:
+  Chinese/English dimensions, roller count, pitch/raceway/cage radii, pocket clearance,
+  angular phase, radial load magnitude, and ±X/±Y direction are resolved before code
+  generation. Coupled raceway/cage radii are derived when appropriate, impossible geometry
+  is rejected before COMSOL, and generation/solve failures are returned with checkpoints
+  and structured error details instead of silently replaying a fixture.
+- **V2 strict run** uses the typed Intake, memory context, policy-checked Planner,
+  pinned Registry, Agent Kernel, COMSOL Runtime, and strict Auditors. The UI keeps
+  A/static validation, B/model build, C/solve, and D/physical audit as independent
+  evidence gates and exposes safe-point pause, resume, cancellation, multi-turn
+  parameter updates, structured failures, repair history, budgets, and hashed downloads.
+
+Use `POST /api/strict-bearing/preview` to inspect the resolved strict parameters without
+starting code generation or COMSOL. Set `COMSOL_AGENT_WEB_STRICT_DRY_RUN=1` to exercise the
+same live Web route without launching either external stage.
 
 ```bash
 pip install -e '.[web]'
@@ -126,6 +143,17 @@ comsol-agent-web
 Open <http://127.0.0.1:7860>. Set `COMSOL_AGENT_WEB_DEMO_DELAY=0` for an
 instant replay, or `COMSOL_AGENT_WEB_AUTOSTART_COMSOL=0` when demonstrating a
 live LLM conversation without starting COMSOL automatically.
+
+The existing `comsol-agent` command remains unchanged. The V2 CLI uses the same event
+contract and evidence projection as Web:
+
+```bash
+comsol-agent-v2 "<complete cylindrical-roller bearing requirement>"
+comsol-agent-v2 --plan-only "<requirement>"
+```
+
+V2 API details and the opt-in real COMSOL gate are documented in
+[`docs/v2/WEB_CLI_OBSERVABILITY.md`](docs/v2/WEB_CLI_OBSERVABILITY.md).
 
 ### Example Session
 

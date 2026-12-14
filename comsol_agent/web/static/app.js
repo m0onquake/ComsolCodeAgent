@@ -1,10 +1,12 @@
-const state = { mode: "demo", sessionId: null, code: "", running: false, loads: [] };
+const state = { mode: "demo", caseId: "cylindrical_12", sessionId: null, code: "", running: false, loads: [], cases: [] };
 const el = (id) => document.getElementById(id);
 const requirement = el("requirement");
 const runBtn = el("runBtn");
 const timeline = el("timeline");
 const codeView = el("codeView");
 const copyBtn = el("copyBtn");
+const casePicker = el("casePicker");
+const pageParams = new URLSearchParams(window.location.search);
 const v2Controls = el("v2Controls");
 
 function setExecutionView() {
@@ -17,6 +19,10 @@ function setExecutionView() {
   }
 }
 
+function isRecordingMode() {
+  return pageParams.get("recording") === "1";
+}
+
 function setHealth(ok, message) {
   el("healthDot").className = `status-dot ${ok ? "ok" : "bad"}`;
   el("healthText").textContent = message;
@@ -24,11 +30,29 @@ function setHealth(ok, message) {
 
 async function bootstrap() {
   try {
-    const [healthResp, demoResp] = await Promise.all([fetch("/api/health"), fetch("/api/demo")]);
+    const [healthResp, demosResp] = await Promise.all([fetch("/api/health"), fetch("/api/demos")]);
     const health = await healthResp.json();
-    const demo = await demoResp.json();
-    setHealth(health.status === "ok", health.demo_available ? "系统就绪 · 演示产物已加载" : "系统就绪 · 演示产物缺失");
-    requirement.value = demo.requirement || "";
+    const demos = await demosResp.json();
+    state.cases = demos.items || [];
+    casePicker.innerHTML = "";
+    state.cases.forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = `${item.short_title}${item.available ? " · VERIFIED" : " · MISSING"}`;
+      option.disabled = !item.available;
+      casePicker.append(option);
+    });
+    const selected = state.cases.find((item) => item.id === state.caseId) || state.cases.find((item) => item.available);
+    if (selected) {
+      state.caseId = selected.id;
+      casePicker.value = selected.id;
+      requirement.value = selected.requirement || "";
+    }
+    const availableCount = state.cases.filter((item) => item.available).length;
+    setHealth(health.status === "ok", availableCount ? `系统就绪 · ${availableCount} 个可审计工况` : "系统就绪 · 演示产物缺失");
+    if (pageParams.get("autoplay") === "demo") {
+      window.setTimeout(() => { if (!state.running) run(); }, 1800);
+    }
   } catch (error) {
     setHealth(false, "后端连接失败");
   }
@@ -46,10 +70,19 @@ document.querySelectorAll(".mode-btn").forEach((button) => {
       : state.mode === "v2"
         ? "调用 V2 Intake→RAG→Planner→Kernel→COMSOL A-D；四个证据门独立显示。"
         : "调用兼容 AgentLoop 与本机 COMSOL；耗时取决于模型复杂度。";
+    casePicker.disabled = state.mode !== "demo";
     v2Controls.hidden = state.mode !== "v2";
     runBtn.querySelector("span").textContent = state.mode === "demo" ? "启动演示" : state.mode === "v2" ? "开始 V2 运行" : "开始实时运行";
     setExecutionView();
   });
+});
+
+casePicker.addEventListener("change", () => {
+  if (state.running) return;
+  state.caseId = casePicker.value;
+  const selected = state.cases.find((item) => item.id === state.caseId);
+  if (selected && state.mode === "demo") requirement.value = selected.requirement || "";
+  resetRun(false);
 });
 
 function resetRun(preserveSession = false) {
@@ -87,13 +120,14 @@ function addTrace(event) {
     if (existing) existing.className = `trace-item ${event.status}`;
     return;
   }
-  if (!["stage", "tool_call", "tool_result", "error"].includes(event.type)) return;
+  if (!["stage", "parameters", "tool_call", "tool_result", "error"].includes(event.type)) return;
   const item = document.createElement("div");
   item.dataset.trace = traceKey(event);
   const failed = event.failed || event.type === "error";
   item.className = `trace-item ${failed ? "failed" : "running"}`;
   const title = event.title || (event.type === "tool_call" ? `调用 ${event.name}` : event.type === "tool_result" ? `${event.name} 返回` : "运行错误");
-  const detail = event.detail || event.message || (event.type === "stage" ? "处理中" : "");
+  const errorDetail = Array.isArray(event.details) && event.details.length ? event.details.join("；") : "";
+  const detail = event.detail || errorDetail || event.message || (event.type === "stage" ? "处理中" : "");
   const time = (event.timestamp || "").slice(11, 19);
   item.innerHTML = '<span class="trace-dot"></span>';
   const body = document.createElement("div");
@@ -110,6 +144,11 @@ function addTrace(event) {
 
 function handleEvent(event) {
   addTrace(event);
+  if (isRecordingMode() && event.type === "stage" && event.stage === "planning") {
+    window.setTimeout(() => {
+      document.querySelector(".workspace-grid")?.scrollIntoView({ behavior: "smooth" });
+    }, 250);
+  }
   if (event.type === "code") {
     state.code = event.code || "";
     codeView.textContent = state.code.slice(0, 60000);
@@ -122,8 +161,18 @@ function handleEvent(event) {
     if (snapshot.code && !state.code) { state.code = snapshot.code; codeView.textContent = state.code.slice(0, 60000); copyBtn.disabled = false; }
     renderArtifacts(snapshot.artifacts || [], snapshot.metrics || [], snapshot.roller_loads || []);
     el("sessionBadge").textContent = `${state.mode.toUpperCase()} · COMPLETE`;
+    if (isRecordingMode()) {
+      window.setTimeout(() => {
+        document.querySelector(".results-section")?.scrollIntoView({ behavior: "smooth" });
+      }, 1600);
+      window.setTimeout(() => window.scrollBy({ top: window.innerHeight * 0.72, behavior: "smooth" }), 6500);
+      window.setTimeout(() => window.scrollBy({ top: window.innerHeight * 0.72, behavior: "smooth" }), 11200);
+    }
   }
-  if (event.type === "error") el("agentResponse").textContent = `运行失败：${event.message}`;
+  if (event.type === "error") {
+    const details = Array.isArray(event.details) && event.details.length ? ` ${event.details.join("；")}` : "";
+    el("agentResponse").textContent = `运行失败：${event.message}${details}`;
+  }
 }
 
 function setGate(name, status, source = "") {
@@ -187,7 +236,12 @@ async function run() {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify({ requirement: requirement.value.trim(), mode: state.mode, session_id: state.sessionId }),
+      body: JSON.stringify({
+        requirement: requirement.value.trim(),
+        mode: state.mode,
+        session_id: state.sessionId,
+        case_id: state.caseId,
+      }),
     });
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
     const reader = response.body.getReader();

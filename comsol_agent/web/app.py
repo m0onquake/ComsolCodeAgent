@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +17,31 @@ except ImportError as exc:  # pragma: no cover - exercised by the console entry 
         "Web dependencies are missing. Install with: pip install -e '.[web]'"
     ) from exc
 
-from comsol_agent.v2.web import BearingV2Driver, V2SessionManager
-from comsol_agent.web.demo_case import build_demo_case
+from comsol_agent.v2.web import BearingV2Driver, JsonSessionStore, V2SessionManager
+from comsol_agent.web.demo_case import build_demo_case, list_demo_cases
 from comsol_agent.web.runtime import WebSessionManager
+from comsol_agent.web.strict_bearing import (
+    StrictBearingRequestError,
+    resolve_strict_bearing_parameters,
+)
 
 STATIC_ROOT = Path(__file__).resolve().parent / "static"
 manager = WebSessionManager()
-v2_manager = V2SessionManager(BearingV2Driver())
+v2_session_root = Path(
+    os.environ.get("COMSOL_AGENT_V2_SESSION_DIR", "reports/v2_sessions")
+)
+v2_manager = V2SessionManager(
+    BearingV2Driver(
+        output_root=os.environ.get(
+            "COMSOL_AGENT_V2_OUTPUT_ROOT", "reports/v2_m9_acceptance/runs"
+        ),
+        comsol_version=os.environ.get("COMSOL_AGENT_COMSOL_VERSION", "6.2"),
+        cores=int(os.environ.get("COMSOL_AGENT_COMSOL_CORES", "1")),
+        timeout_seconds=float(os.environ.get("COMSOL_AGENT_V2_TIMEOUT_SECONDS", "2400")),
+        process_worker=True,
+    ),
+    store=JsonSessionStore(v2_session_root),
+)
 app = FastAPI(title="COMSOL Bearing Agent Showcase", version="0.1.0")
 
 
@@ -30,6 +49,11 @@ class ChatRequest(BaseModel):
     requirement: str
     mode: str = "demo"
     session_id: str | None = None
+    case_id: str | None = None
+
+
+class StrictPreviewRequest(BaseModel):
+    requirement: str
 
 
 class V2SessionRequest(BaseModel):
@@ -57,14 +81,39 @@ def health() -> dict[str, Any]:
     return {"status": "ok", "demo_available": demo["available"]}
 
 
+@app.get("/api/demos")
+def demos() -> dict[str, Any]:
+    return {"items": list_demo_cases()}
+
+
 @app.get("/api/demo")
-def demo() -> dict[str, Any]:
-    payload = build_demo_case()
+def demo(case_id: str | None = None) -> dict[str, Any]:
+    payload = build_demo_case(case_id)
     return {
+        "id": payload["id"],
         "title": payload["title"],
         "requirement": payload["requirement"],
         "available": payload["available"],
         "metrics": payload["metrics"],
+    }
+
+
+@app.post("/api/strict-bearing/preview")
+def strict_bearing_preview(req: StrictPreviewRequest) -> dict[str, Any]:
+    """Resolve and validate strict parameters without starting COMSOL."""
+    try:
+        params, explicit, derived = resolve_strict_bearing_parameters(req.requirement)
+    except StrictBearingRequestError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": str(exc), "errors": exc.errors},
+        ) from exc
+    return {
+        "success": True,
+        "parameters": params.public(),
+        "explicit": explicit,
+        "derived": derived,
+        "argv": params.cli_args(),
     }
 
 
@@ -78,6 +127,7 @@ async def chat(req: ChatRequest) -> StreamingResponse:
             req.requirement,
             mode=req.mode,
             session_id=req.session_id,
+            case_id=req.case_id,
         ):
             yield _sse(event)
 

@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 import re
+import signal
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -23,6 +25,12 @@ from comsol_agent.memory.session_store import SessionStore
 from comsol_agent.simulation.skills import seed_builtin_templates
 from comsol_agent.tools.comsol.client import COMSOLClient
 from comsol_agent.web.demo_case import DEMO_STAGES, PROJECT_ROOT, build_demo_case
+from comsol_agent.web.strict_bearing import (
+    StrictBearingParameters,
+    StrictBearingRequestError,
+    looks_like_strict_cylindrical_request,
+    resolve_strict_bearing_parameters,
+)
 
 
 def _utc_now() -> str:
@@ -66,6 +74,7 @@ class WebSession:
     events: list[dict[str, Any]] = field(default_factory=list)
     artifacts: dict[str, Artifact] = field(default_factory=dict)
     agent: AgentLoop | None = None
+    strict_parameters: StrictBearingParameters | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def snapshot(self) -> dict[str, Any]:
@@ -81,6 +90,9 @@ class WebSession:
             "roller_loads": self.roller_loads,
             "events": list(self.events),
             "artifacts": [item.public(self.id) for item in self.artifacts.values()],
+            "strict_parameters": (
+                self.strict_parameters.public() if self.strict_parameters is not None else None
+            ),
         }
 
 
@@ -109,6 +121,7 @@ class WebSessionManager:
         *,
         mode: str,
         session_id: str | None = None,
+        case_id: str | None = None,
     ):
         session = self.get_or_create(session_id, mode)
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
@@ -125,14 +138,22 @@ class WebSessionManager:
                     session.status = "running"
                     emit("session", session_id=session.id, mode=mode, status="running")
                     if mode == "demo":
-                        await self._run_demo(session, emit)
+                        await self._run_demo(session, emit, case_id=case_id)
                     else:
                         await self._run_live(session, requirement, emit)
                     session.status = "completed"
                     emit("complete", session=session.snapshot())
                 except Exception as exc:
                     session.status = "failed"
-                    emit("error", message=str(exc), error_type=exc.__class__.__name__)
+                    details = (
+                        exc.errors if isinstance(exc, StrictBearingRequestError) else [str(exc)]
+                    )
+                    emit(
+                        "error",
+                        message=str(exc),
+                        details=details,
+                        error_type=exc.__class__.__name__,
+                    )
                 finally:
                     queue.put_nowait(None)
 
@@ -147,8 +168,14 @@ class WebSessionManager:
             if task.done():
                 task.result()
 
-    async def _run_demo(self, session: WebSession, emit: Callable[..., None]) -> None:
-        case = build_demo_case()
+    async def _run_demo(
+        self,
+        session: WebSession,
+        emit: Callable[..., None],
+        *,
+        case_id: str | None = None,
+    ) -> None:
+        case = build_demo_case(case_id)
         if not case["available"]:
             raise RuntimeError("演示案例产物不存在，请先生成 runtime_smoke 严格轴承案例。")
         delay = max(0.0, float(os.getenv("COMSOL_AGENT_WEB_DEMO_DELAY", "0.55")))
@@ -159,14 +186,15 @@ class WebSessionManager:
             item["id"]: Artifact(item["id"], item["name"], item["kind"], item["path"])
             for item in case["artifacts"]
         }
-        for index, (stage, title, detail) in enumerate(DEMO_STAGES, start=1):
+        stages = case.get("stages") or DEMO_STAGES
+        for index, (stage, title, detail) in enumerate(stages, start=1):
             emit(
                 "stage",
                 stage=stage,
                 title=title,
                 detail=detail,
                 index=index,
-                total=len(DEMO_STAGES),
+                total=len(stages),
                 status="running",
             )
             if delay:
@@ -181,10 +209,7 @@ class WebSessionManager:
                     metrics=session.metrics,
                     roller_loads=session.roller_loads,
                 )
-        session.response = (
-            "严格自由生成案例已完成：12 个滚子的载荷分布与 +X 径向载荷方向一致，"
-            "最终载荷、支承反力与外滚道接触均通过物理审计。"
-        )
+        session.response = case.get("response") or f"{case['title']} 已完成。"
         emit("response", text=session.response)
 
     async def _run_live(
@@ -195,6 +220,12 @@ class WebSessionManager:
     ) -> None:
         if not requirement.strip():
             raise ValueError("需求描述不能为空。")
+        if looks_like_strict_cylindrical_request(
+            requirement,
+            continuing=session.strict_parameters is not None,
+        ):
+            await self._run_strict_cylindrical(session, requirement, emit)
+            return
         if os.getenv("COMSOL_AGENT_WEB_AUTOSTART_COMSOL", "1") != "0":
             client = COMSOLClient.get_instance()
             if not client.is_running:
@@ -232,6 +263,302 @@ class WebSessionManager:
             self._collect_live_artifacts(session)
             self._emit_live_outputs(session, emit)
         emit("response", text=session.response)
+
+    async def _run_strict_cylindrical(
+        self,
+        session: WebSession,
+        requirement: str,
+        emit: Callable[..., None],
+    ) -> None:
+        emit(
+            "stage",
+            stage="requirement",
+            title="严格参数解析",
+            detail="从自然语言提取全部圆柱滚子轴承运行参数",
+            status="running",
+        )
+        try:
+            params, explicit, derived = resolve_strict_bearing_parameters(
+                requirement,
+                previous=session.strict_parameters,
+            )
+        except StrictBearingRequestError:
+            emit(
+                "stage_result",
+                stage="requirement",
+                title="严格参数解析",
+                status="failed",
+            )
+            raise
+        session.strict_parameters = params
+        emit(
+            "parameters",
+            title="严格运行参数",
+            parameters=params.public(),
+            explicit=explicit,
+            derived=derived,
+            detail=_preview({"explicit": explicit, "derived": derived}, limit=1200),
+        )
+        emit("stage_result", stage="requirement", title="严格参数解析", status="passed")
+
+        run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+        artifact_root = PROJECT_ROOT / "runtime_smoke" / "web_strict" / session.id / run_id
+        archive_path = artifact_root / "archive.sqlite3"
+        assembled_code = artifact_root / "segmented_generation" / "assembled_code.pyfrag"
+        case_id = f"WEB-{session.id[:8]}-{run_id}"
+        common = [
+            sys.executable,
+            str(PROJECT_ROOT / "scripts" / "run_agent_3d_bearing_full_demo.py"),
+            "--require-free-generated-code",
+            "--strict-case-id",
+            case_id,
+            "--strict-run-timeout-seconds",
+            os.getenv("COMSOL_AGENT_WEB_STRICT_TIMEOUT", "900"),
+            "--artifact-root",
+            str(artifact_root),
+            "--archive-path",
+            str(archive_path),
+            "--model-name",
+            f"web_strict_{session.id[:8]}_{run_id}",
+            "--cores",
+            os.getenv("COMSOL_AGENT_WEB_COMSOL_CORES", "2"),
+            *params.cli_args(),
+        ]
+
+        if os.getenv("COMSOL_AGENT_WEB_STRICT_DRY_RUN", "0") == "1":
+            session.response = (
+                "严格参数与几何关系校验通过；当前为 dry-run，"
+                "未启动代码生成和 COMSOL。"
+            )
+            emit("tool_call", name="strict_bearing_command", arguments={"argv": common})
+            emit("response", text=session.response)
+            return
+
+        emit(
+            "stage",
+            stage="codegen",
+            title="分段生成 COMSOL 代码",
+            detail="根据严格参数契约生成并静态校验四段模型代码",
+            status="running",
+        )
+        generation_command = [*common, "--segmented-generation", "--skip-comsol"]
+        try:
+            await self._run_strict_process(
+                generation_command,
+                stage="codegen",
+                emit=emit,
+                timeout=float(os.getenv("COMSOL_AGENT_WEB_CODEGEN_TIMEOUT", "600")),
+            )
+        except StrictBearingRequestError:
+            self._add_strict_diagnostic_artifacts(session, artifact_root)
+            self._emit_live_outputs(session, emit)
+            raise
+        if not assembled_code.is_file():
+            raise StrictBearingRequestError(
+                "代码生成结束但未产生 assembled_code.pyfrag，请查看代码生成阶段日志。"
+            )
+        session.code = assembled_code.read_text(encoding="utf-8")
+        emit("code", code=session.code)
+        emit("stage_result", stage="codegen", title="分段生成 COMSOL 代码", status="passed")
+
+        emit(
+            "stage",
+            stage="solve",
+            title="本地 COMSOL 严格求解",
+            detail="从空白模型执行接触建模、载荷延续、求解和物理审计",
+            status="running",
+        )
+        solve_command = [
+            *common,
+            "--direct-fixture-run",
+            "--segmented-code-path",
+            str(assembled_code),
+        ]
+        try:
+            await self._run_strict_process(
+                solve_command,
+                stage="solve",
+                emit=emit,
+                timeout=float(os.getenv("COMSOL_AGENT_WEB_SOLVE_TIMEOUT", "1200")),
+            )
+        except StrictBearingRequestError:
+            self._add_strict_diagnostic_artifacts(session, artifact_root)
+            self._emit_live_outputs(session, emit)
+            raise
+        summary_path = artifact_root / "direct_3d_bearing_summary.json"
+        if not summary_path.is_file():
+            raise StrictBearingRequestError("COMSOL 进程结束但没有生成严格审计摘要。")
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        strict = summary.get("strict_global_contact_solve") or {}
+        audit = (summary.get("physical_contact_validation") or {}).get("final_audit") or {}
+        if not strict.get("success") or not audit.get("success"):
+            errors = (summary.get("physical_contact_validation") or {}).get("errors") or []
+            self._add_strict_diagnostic_artifacts(session, artifact_root)
+            self._emit_live_outputs(session, emit)
+            emit(
+                "stage_result",
+                stage="solve",
+                title="本地 COMSOL 严格求解",
+                status="failed",
+            )
+            raise StrictBearingRequestError(
+                "COMSOL 已完成，但严格物理审计未通过。",
+                errors=[str(item) for item in errors] or ["请下载审计摘要检查失败门禁。"],
+            )
+        self._load_strict_outputs(session, artifact_root, summary_path, summary, audit)
+        emit("stage_result", stage="solve", title="本地 COMSOL 严格求解", status="passed")
+        self._emit_live_outputs(session, emit)
+        session.response = (
+            f"严格圆柱滚子轴承求解通过：{params.roller_count} 个滚子，"
+            f"{params.load_sign:+d}{params.load_axis.upper()} 方向 {params.target_load_n:.6g} N，"
+            f"周向相位 {params.roller_angular_offset_deg:.6g}°。全部几何与物理门禁通过。"
+        )
+        emit("response", text=session.response)
+
+    @staticmethod
+    async def _run_strict_process(
+        command: list[str],
+        *,
+        stage: str,
+        emit: Callable[..., None],
+        timeout: float,
+    ) -> None:
+        emit("tool_call", name=f"strict_{stage}", arguments={"argv": command})
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            cwd=str(PROJECT_ROOT),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        except TimeoutError as exc:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                await asyncio.wait_for(process.wait(), timeout=10)
+            except TimeoutError:
+                os.killpg(process.pid, signal.SIGKILL)
+                await process.wait()
+            emit(
+                "stage_result",
+                stage=stage,
+                title=f"strict_{stage}",
+                status="failed",
+            )
+            raise StrictBearingRequestError(
+                f"{stage} 阶段超过 {timeout:.0f} 秒，进程已停止。"
+            ) from exc
+        output = stdout.decode("utf-8", errors="replace") if stdout else ""
+        if process.returncode != 0:
+            tail = output[-6000:].strip()
+            emit("tool_result", name=f"strict_{stage}", failed=True, detail=_preview(tail, 1200))
+            emit(
+                "stage_result",
+                stage=stage,
+                title=f"strict_{stage}",
+                status="failed",
+            )
+            raise StrictBearingRequestError(
+                f"{stage} 阶段执行失败（退出码 {process.returncode}）。",
+                errors=[tail or "子进程没有返回错误文本"],
+            )
+        emit("tool_result", name=f"strict_{stage}", failed=False, detail=_preview(output[-3000:]))
+
+    @staticmethod
+    def _load_strict_outputs(
+        session: WebSession,
+        artifact_root: Path,
+        summary_path: Path,
+        summary: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> None:
+        native_plot = (summary.get("strict_global_contact_solve") or {}).get(
+            "native_stress_plot"
+        ) or summary.get("requested_stage_image") or {}
+        native_path = Path(str(native_plot.get("filepath", "")))
+        if not native_path.is_file():
+            native_path = next(iter(artifact_root.glob("*_native_volume.png")), Path())
+        candidates = (
+            (
+                "stress",
+                "COMSOL 原生等效应力",
+                "image",
+                native_path,
+            ),
+            ("summary", "严格审计摘要", "json", summary_path),
+            (
+                "configured_mph",
+                "求解前 COMSOL 模型",
+                "mph",
+                artifact_root / "strict_global_contact_configured.mph",
+            ),
+            (
+                "solved_mph",
+                "已求解 COMSOL 模型",
+                "mph",
+                artifact_root / "strict_global_contact_solved.mph",
+            ),
+        )
+        session.artifacts = {}
+        for artifact_id, name, kind, path in candidates:
+            if artifact_id not in session.artifacts and path.is_file():
+                session.artifacts[artifact_id] = Artifact(artifact_id, name, kind, path)
+        applied = float(audit.get("applied_load_n", 0.0))
+        session.metrics = [
+            {"label": "实际合力", "value": f"{applied:.9g} N", "tone": "cyan"},
+            {
+                "label": "支承反力误差",
+                "value": (
+                    f"{float(audit.get('support_reaction_balance_relative_error', 0.0)) * 100:.6f}%"
+                ),
+                "tone": "green",
+            },
+            {
+                "label": "外滚道接触误差",
+                "value": (
+                    f"{float(audit.get('outer_contact_balance_relative_error', 0.0)) * 100:.4f}%"
+                ),
+                "tone": "amber",
+            },
+            {
+                "label": "弱弹簧占比",
+                "value": f"{float(audit.get('spring_load_ratio', 0.0)) * 100:.6f}%",
+                "tone": "blue",
+            },
+        ]
+        session.roller_loads = [
+            {
+                "roller": str(row.get("roller", index)),
+                "angle_deg": str(row.get("angle_deg", "")),
+                "outer_contact_force_magnitude_n": str(
+                    (row.get("outer") or {}).get("magnitude_n", 0)
+                ),
+            }
+            for index, row in enumerate(audit.get("roller_loads") or [], start=1)
+        ]
+
+    @staticmethod
+    def _add_strict_diagnostic_artifacts(session: WebSession, artifact_root: Path) -> None:
+        candidates = (
+            ("summary", "严格运行摘要", "json", artifact_root / "direct_3d_bearing_summary.json"),
+            ("checkpoint", "严格运行检查点", "json", artifact_root / "strict_run_checkpoint.json"),
+            (
+                "configured_mph",
+                "失败前 COMSOL 检查点",
+                "mph",
+                artifact_root / "strict_global_contact_configured.mph",
+            ),
+            (
+                "generation_failure",
+                "代码生成失败详情",
+                "json",
+                artifact_root / "segmented_generation_failure.json",
+            ),
+        )
+        for artifact_id, name, kind, path in candidates:
+            if path.is_file():
+                session.artifacts[artifact_id] = Artifact(artifact_id, name, kind, path)
 
     def _build_agent(self, session: WebSession, emit: Callable[..., None]) -> AgentLoop:
         register_all_tools()

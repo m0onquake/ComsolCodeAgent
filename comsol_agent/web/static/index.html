@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="COMSOL Bearing Agent 本地演示与真实运行界面" />
     <title>COMSOL Bearing Agent · Showcase</title>
-    <link rel="stylesheet" href="/static/style.css?v=20260809-2" />
+    <link rel="stylesheet" href="/static/style.css?v=20260809-4" />
   </head>
   <body>
     <div class="ambient ambient-one"></div>
@@ -43,6 +43,10 @@
             <button class="mode-btn" data-mode="live">实时运行</button>
             <button class="mode-btn" data-mode="v2">V2 严格运行</button>
           </div>
+        </div>
+        <div class="case-picker-row">
+          <label for="casePicker"><span>SHOWCASE CASE</span>选择已验证的真实工况</label>
+          <select id="casePicker" aria-label="选择演示工况"></select>
         </div>
         <label class="sr-only" for="requirement">仿真需求</label>
         <textarea id="requirement" spellcheck="false"></textarea>
@@ -108,6 +112,6 @@
     </main>
 
     <footer><span>COMSOL BEARING AGENT</span><span>LOCAL SHOWCASE · AUDITABLE BY DESIGN</span></footer>
-    <script src="/static/app.js?v=20260809-2"></script>
+    <script src="/static/app.js?v=20260817-2"></script>
   </body>
 </html>
