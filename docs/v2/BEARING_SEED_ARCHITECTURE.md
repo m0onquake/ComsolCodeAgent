@@ -10,7 +10,7 @@
 | 生产 Driver 按当前需求读取模板库并传入 Planner | 本次接通，真实文件和模拟模型响应已联测 | [生产入口测试](../../tests/test_v2_seed_context.py) |
 | 通过独立检索接口查看源码、参数、完整检查 | 已有，供本地研发使用 | `python -m examples.bearing_seeds.library --context roller` |
 | 明示物理条件、能力缺口和验收等级 | V2 Driver 在检索前执行 G1 本地覆盖门 | [ADR 0019](adr/0019-bearing-requirement-coverage.md) |
-| 根据当前代码、上下游约束、模板生成局部修改 | 下文是目标设计，尚未开启自动生成 | G2–G4 |
+| 根据当前代码、上下游约束、模板生成局部修改 | G2 已交付选择与接触的只读源码上下文。Prompt 与局部提案由 G3、G4 承接 | [G2 交接](BEARING_SEED_G2_HANDOFF.md) |
 | 验证生成代码并在 COMSOL 内执行、修复、回写 | 现有注册路径继续运行。生成候选需单独取得执行资格 | G5–G8 |
 | 生成整机热固耦合、过盈配合或任意新轴承族 | 现有 BearingSpec 和 Builder 没有这些合同 | 独立能力注册及实算验收 |
 
@@ -91,7 +91,7 @@ G1 在主题匹配前读取本轮原文和模型提案，区分热物理需求�
 
 ## 3. 目标架构与分段代码生成
 
-以下为待实施设计。开发顺序和每步停止条件见 [任务卡](BEARING_SEED_DEVELOPMENT.md)。沿用既有 Kernel、Gateway、Registry、Workspace、Repair 和 COMSOL Runtime，新增逻辑留在轴承领域服务。先实现只读提案和静态验证，执行路径独立注册。
+G2 已接入只读源码上下文。后续设计的开发顺序和每步停止条件见 [任务卡](BEARING_SEED_DEVELOPMENT.md)。沿用既有 Kernel、Gateway、Registry、Workspace、Repair 和 COMSOL Runtime，新增逻辑留在轴承领域服务。先实现只读提案和静态验证，执行路径独立注册。
 
 ~~~mermaid
 flowchart LR
@@ -119,6 +119,12 @@ flowchart LR
 | `SegmentReceipt` | 输入摘要、前后哈希、实际改动、批准的能力、Observation、检查点与回滚状态 | 必须来自执行器与审计器。生成模型不能填写运行事实 |
 
 上下文拼装顺序为不可删减的约束与用户显式值 → 当前代码中的可用符号和依赖 → 下游使用位置与必须保持的接口 → 当前目标片段 → 带来源的相关模板 → 最近一次同类失败。超预算先删除次要参考和冗余说明，必须保留的部分仍超限就停止并缩小分段。输入中的模板代码按文本处理，禁止按检索路径 import 或执行。
+
+G2 通过 `SegmentContextReader` 返回冻结的 `SegmentSourceSnapshot`。快照分层定位宿主
+Python、已校验资产原文以及 COMSOL 运行时证据缺口。它记录规格、源码、上下游和注册摘要。
+选择与接触分段的有效接口由 AST 事实及摘要绑定的 Builder 变换规则共同确认。源码漂移、权限拒绝
+或缺失可信动态定义均返回不可继续的诊断。复用快照前调用 `check_current` 重读工作区。
+只读入口不授予写入权限。兼容策略见 [ADR 0021](adr/0021-bearing-segment-source-context.md)。
 
 ### 3.2 分段边界与依赖
 

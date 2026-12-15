@@ -35,6 +35,8 @@
 | [0019](0019-bearing-requirement-coverage.md) | 轴承需求覆盖门 | Accepted |
 | [0020](0020-bearing-explicit-tolerance.md) | 轴承需求对账与显式求解容差 | Accepted |
 
+| [0021](0021-bearing-segment-source-context.md) | 轴承分段源码与动态导出复验 | Accepted |
+
 ## 新建模板
 
 复制 [TEMPLATE.md](TEMPLATE.md)，补齐上下文、决策、后果和验证方式。决策内容应尽量可通过接口约束或测试验证，而不只表达偏好。

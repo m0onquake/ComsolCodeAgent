@@ -1,6 +1,6 @@
 # 轴承 Agent 开发手册 · 从部件参考到受控分段生成
 
-适用分支 `codex/bearing-seed-context`。先读 [设计架构](BEARING_SEED_ARCHITECTURE.md) 和 [ADR 0018](adr/0018-component-references.md)。本手册给接手开发的 Agent 使用。G0、G1 和 G1.1 已接入，下一步从 G2 开始，见 [G1 交接报告](BEARING_SEED_G1_HANDOFF.md) 和 [G1.1 验收](BEARING_SEED_G1_1_HANDOFF.md)。每次只做一个可验收目标，先写会失败的测试，再改代码。遇到真实运行阻塞时继续完成独立离线工作，并将运行门标为未验证。
+适用分支 `codex/bearing-seed-context`。先读 [设计架构](BEARING_SEED_ARCHITECTURE.md) 和 [ADR 0018](adr/0018-component-references.md)。本手册给接手开发的 Agent 使用。G0 至 G2 已接入。接续依据为 [G1.1 验收](BEARING_SEED_G1_1_HANDOFF.md) 和 [G2 交接报告](BEARING_SEED_G2_HANDOFF.md)。每次只做一个可验收目标，先写会失败的测试，再改代码。遇到真实运行阻塞时继续完成独立离线工作，并将运行门标为未验证。
 
 ## 1. 环境准备与数据恢复
 
@@ -104,13 +104,17 @@ Kernel、放宽物理门、改种子哈希或启动无关 COMSOL 求解。完成
 
 ### G2 · 分段合同与只读代码上下文
 
-**实施**　拟增 `domains/bearing/segments.py`。按设计第 3 节描述参数、几何、选择与接触、载荷、网格、后处理的依赖。先只开放“选择与接触”作为研究目标。读取工作区受控路径，以 AST 定位目标函数和前后引用，提取命名选择、维度、pair、物理接口与下游读取点。对动态标签要求显式导出清单，无法确定时停止。冻结源文件、目标函数、规格、上下游导出表和注册版本摘要。
+**已实施**　`domains/bearing/segments.py` 注册六类分段，只开放 `selection_contact`。
+使用受控 Workspace、AST、已校验的真实资产和按摘要审阅的动态导出规则。资产片段保留原始行号，
+有效接口包含 Builder 的滚子数专门化、全周选择变换和接触对绑定。接口快照冻结规格、源码、
+上下游和注册摘要。每次复用前以 `check_current` 重读源码。
 
-**验收**　夹具覆盖正常链、缺上游、重复标签、循环依赖、下游引用已改、符号链接越界、目标哈希过期。正常请求只能读指定分段，异常时不发起生成。以 `tests/test_v2_code_tools.py` 为回归基线。此卡不写源码副本、不启动 COMSOL。
+**复现**　运行 `.venv/bin/python -m comsol_agent.v2.domains.bearing.segments --rollers 8`。
+测试矩阵、实际输出和回退方式见 [G2 交接报告](BEARING_SEED_G2_HANDOFF.md)。
 
 ### G3 · 分阶段参考与 Prompt
 
-**实施**　拟增 `SegmentContext`，按设计 3.1 排序。沿用经过发布摘要、兼容性与引用检查的来源，从受信任本地映射选择函数并验证同一份字节。只读目标附近必要语句，明确记录起止行与哈希。不要把开发工具的 `--context` 整包直接发给模型。当前库中 ring 与 thermal 共用 annulus，须分离分支和实参；无法可靠分离就只发送接口。初版每次最多两个参考，模板片段合计建议不超过 4,000 字符，保留上游、当前、下游和最近错误。截断不得割裂语句。将预算、版本、裁剪原因写 trace。
+**实施**　拟增 `SegmentContext`，复用 G2 的 `analyze` 与 `check_current`，按设计 3.1 排序。沿用经过发布摘要、兼容性与引用检查的来源，从受信任本地映射选择函数并验证同一份字节。只读目标附近必要语句，明确记录起止行与哈希。不要把开发工具的 `--context` 整包直接发给模型。当前库中 ring 与 thermal 共用 annulus，须分离分支和实参；无法可靠分离就只发送接口。初版每次最多两个参考，模板片段合计建议不超过 4,000 字符，保留上游、当前、下游和最近错误。截断不得割裂语句。将预算、版本、裁剪原因写 trace。
 
 **验收**　用 fake 记录 Gateway 实收消息。加入引用丢失、源码变更、模板注释含伪指令、温度和受压分支混淆、超预算、无命中六类反例。不得发送绝对私人路径、许可证、密钥、整份模型或无关代码。参数路径的分段生成调用数始终为零。
 

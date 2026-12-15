@@ -142,3 +142,14 @@ Git 提交保持小范围；大型 MPH/PNG 不混入架构提交。清理证据�
 Driver 实际送入 Planner 的字段。覆盖索引与 artifact 损坏、缺版本、禁用、只改载荷、
 引用串池与空库。仅有合成数据测试通过时单独标明真实证据未复验。组件引用不得改变
 Action、整机采用率、D 阶段或记忆晋升。
+
+
+## G2 只读分段验收
+
+- 先运行 `tests/test_v2_bearing_segments.py` 与 `tests/test_v2_code_tools.py`。覆盖合同图、AST 位置、
+  导出、维度、pair 方向、绑定、消费接口、失效、权限和零副作用。
+- 以 `python -m comsol_agent.v2.domains.bearing.segments --rollers 8` 读取真实仓库。
+  必须产生可追溯的 `ready=true` 快照并单列运行时未知项。试验或工作区变动导致可信映射失效时，
+  输出结构化诊断并停止。复用时重新读取受控源码。
+- 复验需求覆盖、显式容差、参数路由、全量离线测试和种子校验。G2 命令不需要模型 API、
+  COMSOL 或目标源码写权限。运行时与物理门仍依对应任务卡。见 [G2 交接](BEARING_SEED_G2_HANDOFF.md)。

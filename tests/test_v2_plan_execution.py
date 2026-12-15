@@ -18,6 +18,7 @@ from comsol_agent.v2.domains.bearing import (
 from comsol_agent.v2.domains.bearing.repair_executor import (
     BearingContactRepairExecutor,
 )
+from comsol_agent.v2.domains.bearing.segments import SegmentContextReader
 from comsol_agent.v2.domains.bearing.workflow import CapabilityPin
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
@@ -731,7 +732,13 @@ async def test_explicit_initialization_rejects_resume_before_runtime(
 
 
 @pytest.mark.asyncio
-async def test_override_carries_full_specs_restores_b_and_skips_rebuild(tmp_path: Path) -> None:
+async def test_override_carries_full_specs_restores_b_and_skips_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_segment_analysis(*args, **kwargs):
+        pytest.fail("Parameter-only routing invoked the G2 research service")
+
+    monkeypatch.setattr(SegmentContextReader, "analyze", unexpected_segment_analysis)
     backend, snapshot = await _setup(tmp_path)
     try:
         first_goal = GoalSpec(objective="build", constraints={"model_id": "bearing-stable"})

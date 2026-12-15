@@ -99,9 +99,10 @@ Observation 和一条 FailureCase，无 VerifiedCase 晋升。三组几何已具
 2026-12-15 通过 [ADR 0018](adr/0018-component-references.md) 增加只读部件参考。
 G0 接通 V2 Driver、证据过滤和 Planner 独立引用。已用历史真实部件证据和模拟响应验证
 plan_only，不据此声明真实模型调用或新一轮整机通过。按 [开发手册](BEARING_SEED_DEVELOPMENT.md)
-从 G1 需求覆盖开始，G2–G4 只读上下文与局部提案，G5 才评估隔离执行，G6–G8 验证物理、
+按 G1 需求覆盖、G2 只读源码、G3–G4 上下文与局部提案推进，G5 才评估隔离执行，G6–G8 验证物理、
 修复与配对效果。整机收敛修复的实算步骤仍按 [不收敛复盘](CONVERGENCE_REVIEW_20261214.md) 执行。
 
 G1 已接入需求覆盖门，完整规格继续沿用原路由，能力缺口和模式冲突在检索前阻断。
 [G1.1](BEARING_SEED_G1_1_HANDOFF.md) 修正未映射片段对账、轴向力归属和显式容差读回。工程预览继续禁止晋升。
-下一张卡为 [G2 分段合同与只读代码上下文](BEARING_SEED_DEVELOPMENT.md#g2--分段合同与只读代码上下文)。
+[G2](BEARING_SEED_G2_HANDOFF.md) 已交付六类分段合同及选择与接触的只读快照，基于真实资产复核上下游。
+下一张卡为 [G3 分阶段参考与 Prompt](BEARING_SEED_DEVELOPMENT.md#g3--分阶段参考与-prompt)。
