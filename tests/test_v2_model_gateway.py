@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -243,11 +244,25 @@ async def test_recording_backend_produces_replayable_structured_record() -> None
     assert records[prompt_digest(request)]["provider"] == "fake"
 
 
+def _zero_gap_draft(**updates):
+    return _full_draft(**({
+        "radial_clearance_mm": 0, "inner_race_outer_radius_mm": 30.25,
+        "outer_race_inner_radius_mm": 37.75, "cage_inner_radius_mm": 30.5,
+        "cage_outer_radius_mm": 37.5,
+    } | updates))
+
+
+def _explicit_requirement(draft):
+    values = {field: draft[field] for field in draft["explicit_fields"]}
+    return "建立圆柱滚子轴承，" + json.dumps(values)
+
+
 @pytest.mark.asyncio
 async def test_chinese_full_requirement_becomes_strict_spec_with_provenance() -> None:
-    gateway = ModelGateway(FakeBackend([_full_draft()]))
+    draft = _zero_gap_draft()
+    gateway = ModelGateway(FakeBackend([draft]))
     result = await BearingNaturalLanguageIntake(gateway).parse(
-        ["建立10滚子圆柱滚子轴承，45/90×20 mm，+X方向1 N"]
+        [_explicit_requirement(draft)]
     )
     assert result.status == IntakeStatus.READY
     assert result.specification is not None
@@ -258,13 +273,13 @@ async def test_chinese_full_requirement_becomes_strict_spec_with_provenance() ->
 
 @pytest.mark.asyncio
 async def test_intake_normalizes_bounded_cylindrical_family_aliases() -> None:
-    draft = _full_draft()
+    draft = _zero_gap_draft()
     draft["family"] = "cylindrical roller"
     draft["explicit_fields"] = [*draft["explicit_fields"], "family", "load_kind"]
 
     result = await BearingNaturalLanguageIntake(
         ModelGateway(FakeBackend([draft]))
-    ).parse(["Create a cylindrical roller bearing"])
+    ).parse([_explicit_requirement(draft)])
 
     assert result.status == IntakeStatus.READY
     assert result.specification is not None
@@ -273,7 +288,10 @@ async def test_intake_normalizes_bounded_cylindrical_family_aliases() -> None:
 
 @pytest.mark.asyncio
 async def test_multiturn_load_and_direction_inherit_existing_spec() -> None:
-    current = _verified_spec()
+    current = _verified_spec(
+        radial_clearance_mm=0, inner_race_outer_radius_mm=30.25,
+        outer_race_inner_radius_mm=37.75, cage_inner_radius_mm=30.5, cage_outer_radius_mm=37.5,
+    )
     draft = {
         "status": "ready",
         "family": "cylindrical_roller",
@@ -294,7 +312,10 @@ async def test_multiturn_load_and_direction_inherit_existing_spec() -> None:
 
 @pytest.mark.asyncio
 async def test_multiturn_size_change_routes_to_deterministic_builder() -> None:
-    current = _verified_spec()
+    current = _verified_spec(
+        radial_clearance_mm=0, inner_race_outer_radius_mm=30.25,
+        outer_race_inner_radius_mm=37.75, cage_inner_radius_mm=30.5, cage_outer_radius_mm=37.5,
+    )
     intake_output = {
         "status": "ready",
         "family": "cylindrical_roller",
@@ -340,10 +361,10 @@ async def test_missing_conflicting_and_unsupported_requirements_stop() -> None:
         ModelGateway(FakeBackend([missing]))
     ).parse(["做一个10 N轴承"])
     assert result.status == IntakeStatus.CLARIFICATION
-    conflict = _full_draft(inner_diameter_mm=95, outer_diameter_mm=90)
+    conflict = _zero_gap_draft(inner_diameter_mm=95, outer_diameter_mm=90)
     result = await BearingNaturalLanguageIntake(
         ModelGateway(FakeBackend([conflict]))
-    ).parse(["内径95，外径90"])
+    ).parse([_explicit_requirement(conflict)])
     assert result.status == IntakeStatus.INVALID
     unsupported = {
         "status": "unsupported",
@@ -361,10 +382,10 @@ async def test_missing_conflicting_and_unsupported_requirements_stop() -> None:
 
 @pytest.mark.asyncio
 async def test_impossible_cage_layout_requests_confirmed_parameter_change() -> None:
-    impossible = _full_draft(bearing_width_mm=16.5, roller_length_mm=16)
+    impossible = _zero_gap_draft(bearing_width_mm=16.5, roller_length_mm=16)
     result = await BearingNaturalLanguageIntake(
         ModelGateway(FakeBackend([impossible]))
-    ).parse(["轴承宽16.5 mm，滚子长16 mm"])
+    ).parse([_explicit_requirement(impossible)])
 
     assert result.status == IntakeStatus.CLARIFICATION
     assert result.specification is None

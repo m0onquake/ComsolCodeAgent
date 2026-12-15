@@ -78,8 +78,8 @@ def test_empty_disabled_and_parameter_only(tmp_path):
         assert result.rejected == {"index": ["route_skipped"]}
 
 
-def backend(monkeypatch, cited, regular=None):
-    spec = BearingSpec(target_radial_load_n=7).model_dump(
+def _explicit_spec():
+    return BearingSpec(target_radial_load_n=7).model_dump(
         mode="json",
         exclude={
             "topology_signature",
@@ -91,6 +91,10 @@ def backend(monkeypatch, cited, regular=None):
             "schema_version",
         },
     )
+
+
+def backend(monkeypatch, cited, regular=None):
+    spec = _explicit_spec()
     fake = FakeBackend(
         [
             dict(
@@ -119,7 +123,14 @@ async def plan(root, events):
 
     driver = bearing.BearingV2Driver(output_root=root / "session", seed_root=root)
     return await driver.run(
-        TurnRequest("s", "turn", "圆柱滚子轴承，径向力 7 N，参考接触算例", "plan_only", None, None),
+        TurnRequest(
+            "s",
+            "turn",
+            "圆柱滚子轴承，参考接触算例，" + json.dumps(_explicit_spec()),
+            "plan_only",
+            None,
+            None,
+        ),
         RunControl(),
         emit,
     )
@@ -191,7 +202,14 @@ async def test_real_release_plan_only_if_installed(tmp_path, monkeypatch):
         events[phase] = data
 
     await bearing.BearingV2Driver(output_root=tmp_path).run(
-        TurnRequest("s", "real", "圆柱滚子轴承，参考滚子接触和内圈内压", "plan_only", None, None),
+        TurnRequest(
+            "s",
+            "real",
+            "圆柱滚子轴承，参考滚子接触和内圈内压，" + json.dumps(_explicit_spec()),
+            "plan_only",
+            None,
+            None,
+        ),
         RunControl(),
         emit,
     )

@@ -27,9 +27,22 @@ from comsol_agent.v2.domains.bearing import (
 )
 from comsol_agent.v2.domains.bearing.agent_path import agent_path_extensions
 from comsol_agent.v2.domains.bearing.memory_feedback import write_bearing_feedback
-from comsol_agent.v2.domains.bearing.models import BEARING_SCHEMA_VERSION, BUILDER_VERSION
+from comsol_agent.v2.domains.bearing.models import (
+    BEARING_SCHEMA_VERSION,
+    BUILDER_VERSION,
+    ChangeRoute,
+    classify_changes,
+)
 from comsol_agent.v2.domains.bearing.repair_executor import (
     BearingContactRepairExecutor,
+)
+from comsol_agent.v2.domains.bearing.requirements import (
+    AUDITORS,
+    BUILD,
+    PARAMETER,
+    CoverageStatus,
+    RequirementRecord,
+    ValueOrigin,
 )
 from comsol_agent.v2.domains.bearing.retrieval import (
     LocalMemoryReferences,
@@ -40,11 +53,14 @@ from comsol_agent.v2.domains.bearing.seed_context import ROOT as SEED_ROOT
 from comsol_agent.v2.domains.bearing.seed_context import component_context
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
+    ExtensionError,
+    ExtensionKind,
     ExtensionLoader,
     ExtensionRegistry,
     PermissionPolicy,
     PermissionSet,
     RegistryToolExecutor,
+    ResolutionContext,
 )
 from comsol_agent.v2.kernel import AgentKernel, BudgetLimits, EventBus, EventType, RunBudget
 from comsol_agent.v2.memory import (
@@ -228,15 +244,79 @@ class BearingV2Driver:
             {"utterance": request.requirement},
         )
         intake = await BearingNaturalLanguageIntake(gateway).parse(
-            [request.requirement], current=current
+            [request.requirement], current=current, acceptance_mode=self.acceptance_mode.value
         )
         await self._emit_model_budget(emit, intake.model_response.model_dump(mode="json"))
+        call_counts = {"planner": 0, "runtime": 0}
+        registry = _registry(self.comsol_version)
+        path_extensions = agent_path_extensions()
+        if intake.status == IntakeStatus.READY and intake.specification is not None:
+            try:
+                for extension in [*bearing_extensions(), *path_extensions]:
+                    await registry.register(extension)
+                route = (
+                    classify_changes(current, intake.specification).route
+                    if current is not None else ChangeRoute.DETERMINISTIC_REBUILD
+                )
+                audit = AUDITORS[self.acceptance_mode.value]
+                required = {
+                    BUILD: ExtensionKind.BUILDER,
+                    audit: ExtensionKind.AUDITOR,
+                    "bearing.dynamic-load-continuation": ExtensionKind.DETERMINISTIC_PATH,
+                }
+                if route == ChangeRoute.PARAMETER_OVERRIDE:
+                    required[PARAMETER] = ExtensionKind.DETERMINISTIC_PATH
+                async with registry.snapshot() as snapshot:
+                    for capability, kind in required.items():
+                        candidates = snapshot.resolve(
+                            kind, capability, ResolutionContext(domain="bearing")
+                        )
+                        resolved = len(candidates) == 1
+                        if resolved:
+                            selected = candidates[0].manifest
+                            reason = f"已解析 {selected.id}@{selected.version}"
+                        else:
+                            reason = f"Registry 无法唯一解析 {capability}"
+                            intake.status = IntakeStatus.UNSUPPORTED
+                            intake.errors.append(reason)
+                        is_audit = capability == audit
+                        intake.coverage.records.append(RequirementRecord(
+                            target_field="acceptance_mode" if is_audit else "route",
+                            capability=capability,
+                            value=self.acceptance_mode.value if is_audit else route.value,
+                            source=ValueOrigin.DERIVED,
+                            reason=reason,
+                            status=(
+                                CoverageStatus.COVERED if resolved else CoverageStatus.UNSUPPORTED
+                            ),
+                        ))
+                if (
+                    intake.status == IntakeStatus.READY
+                    and route == ChangeRoute.NOOP
+                    and self.acceptance_mode == BearingAcceptanceMode.STRICT_VERIFIED
+                ):
+                    reason = "strict_verified 需要本轮求解及审计证据，当前规格变化为 noop"
+                    intake.status = IntakeStatus.CLARIFICATION
+                    intake.errors.append(reason)
+                    intake.coverage.records.append(RequirementRecord(
+                        target_field="acceptance_mode", capability=audit,
+                        value=self.acceptance_mode.value, source=ValueOrigin.DERIVED,
+                        status=CoverageStatus.CLARIFICATION, reason=reason,
+                    ))
+            except ExtensionError as error:
+                reason = f"Registry 无法启用轴承执行能力: {error}"
+                intake.status = IntakeStatus.UNSUPPORTED
+                intake.errors.append(reason)
+                intake.coverage.records.append(RequirementRecord(
+                    target_field="route", capability=BUILD, source=ValueOrigin.DERIVED,
+                    status=CoverageStatus.UNSUPPORTED, reason=reason,
+                ))
         if intake.status != IntakeStatus.READY or intake.specification is None:
             data = FailureView(
                 error_class=f"intake_{intake.status.value}",
                 message="; ".join(intake.errors or intake.clarification_questions),
                 stage="intake",
-                evidence=intake.model_dump(mode="json"),
+                evidence={**intake.model_dump(mode="json"), "call_counts": call_counts.copy()},
             )
             await emit(
                 V2EventKind.FAILURE,
@@ -258,6 +338,8 @@ class BearingV2Driver:
             {
                 "specification": specification_payload,
                 "provenance": {key: value.value for key, value in intake.provenance.items()},
+                "coverage": intake.coverage.model_dump(mode="json"),
+                "call_counts": call_counts.copy(),
             },
         )
 
@@ -322,7 +404,6 @@ class BearingV2Driver:
             ],
             trace_id=request.turn_id,
         )
-        registry = _registry(self.comsol_version)
         runtime: ComsolRuntime | None = None
 
         async def stage_sink(stage_event: RuntimeStageEvent) -> None:
@@ -392,9 +473,6 @@ class BearingV2Driver:
                 stage_sink=stage_sink,
             )
         workflow = BearingWorkflowTool(runtime or SimpleNamespace())
-        path_extensions = agent_path_extensions()
-        for extension in [*bearing_extensions(), *path_extensions]:
-            await registry.register(extension)
         await registry.register(workflow)
         manifest = None
         planner = None
@@ -417,6 +495,11 @@ class BearingV2Driver:
                         if runtime is not None
                         else None
                     ),
+                )
+                call_counts["planner"] += 1
+                await emit(
+                    V2EventKind.BUDGET, "requirement_coverage", "recorded", "bearing.intake",
+                    "Planning invocation recorded.", {"call_counts": call_counts.copy()},
                 )
                 planner = await BearingPlanner(gateway).plan(
                     goal=goal,
@@ -445,6 +528,7 @@ class BearingV2Driver:
                         "cited_context_ids": planner.cited_context_ids,
                         "cited_component_ids": planner.cited_component_ids,
                         "llm_full_model_rewrite": False,
+                        "call_counts": call_counts.copy(),
                     },
                 )
                 if request.mode == "plan_only":
@@ -471,6 +555,12 @@ class BearingV2Driver:
                     cancellation=control.cancellation,
                     event_bus=event_bus,
                 ).run(goal, planner.plan)
+                call_counts["runtime"] = workflow.runtime_calls
+                await emit(
+                    V2EventKind.BUDGET, "requirement_coverage", "recorded", "bearing.intake",
+                    "Planning and runtime invocations recorded.",
+                    {"call_counts": call_counts.copy()},
+                )
                 manifest.versions.update(dict(snapshot.versions))
                 manifest.versions.update(
                     {
@@ -490,6 +580,8 @@ class BearingV2Driver:
                     "memory_feedback.py",
                     "planner.py",
                     "seed_context.py",
+                    "intake.py",
+                    "requirements.py",
                 ):
                     source = Path(__file__).resolve().parents[1] / "domains" / "bearing" / filename
                     with source.open("rb") as stream:
@@ -501,7 +593,10 @@ class BearingV2Driver:
                     {
                         "kind": "intake",
                         "run_id": request.turn_id,
-                        "data": intake.model_dump(mode="json"),
+                        "data": {
+                            **intake.model_dump(mode="json"),
+                            "call_counts": call_counts.copy(),
+                        },
                     }
                 )
                 manifest.trace_events.append(

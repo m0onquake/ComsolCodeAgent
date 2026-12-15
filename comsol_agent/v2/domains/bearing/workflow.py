@@ -91,6 +91,7 @@ class BearingWorkflowTool:
         self, runtime: ComsolRuntime, *, failure_router: FailureRouter | None = None
     ) -> None:
         self.runtime = runtime
+        self.runtime_calls = 0
         self.failure_router = failure_router
         self.snapshot: ExtensionSnapshot | None = None
         self.active = False
@@ -251,6 +252,7 @@ class BearingWorkflowTool:
                 },
                 "solver_strategy_initialization_solves": 1,
             })
+        self.runtime_calls += 1
         result = await self.runtime.run(runtime_request, cancellation)
         repair_info: dict[str, Any] | None = None
         if not result.success and self.failure_router is not None:

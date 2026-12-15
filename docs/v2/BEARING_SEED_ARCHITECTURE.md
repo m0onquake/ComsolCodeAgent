@@ -1,6 +1,6 @@
 # 轴承 Agent 的模板检索与分段建模设计
 
-版本 1.0 · 2026-12-15 · 适用于 V2 轴承领域。设计依据见 [总体架构](ARCHITECTURE.md)、[轴承目标架构](BEARING_AGENT_ARCHITECTURE_V2.md)、[ADR 0018](adr/0018-component-references.md)。按 [开发手册](BEARING_SEED_DEVELOPMENT.md) 实施，每次只选一张任务卡。
+版本 1.1 · 2026-12-15 · 适用于 V2 轴承领域。设计依据见 [总体架构](ARCHITECTURE.md)、[轴承目标架构](BEARING_AGENT_ARCHITECTURE_V2.md)、[ADR 0018](adr/0018-component-references.md)。按 [开发手册](BEARING_SEED_DEVELOPMENT.md) 实施，每次只选一张任务卡。
 
 ## 1. 交付边界
 
@@ -9,7 +9,8 @@
 | 三个部件基准的溯源、物理校核、MPH 复读证据 | 已有历史实算，本次重新核对文件和测量值 | [数据手册](../../examples/bearing_seeds/README.md)、`python -m examples.bearing_seeds.verify` |
 | 生产 Driver 按当前需求读取模板库并传入 Planner | 本次接通，真实文件和模拟模型响应已联测 | [生产入口测试](../../tests/test_v2_seed_context.py) |
 | 通过独立检索接口查看源码、参数、完整检查 | 已有，供本地研发使用 | `python -m examples.bearing_seeds.library --context roller` |
-| 根据当前代码、上下游约束、模板生成局部修改 | 下文是目标设计，尚未开启自动生成 | G1–G4 |
+| 明示物理条件、能力缺口和验收等级 | V2 Driver 在检索前执行 G1 本地覆盖门 | [ADR 0019](adr/0019-bearing-requirement-coverage.md) |
+| 根据当前代码、上下游约束、模板生成局部修改 | 下文是目标设计，尚未开启自动生成 | G2–G4 |
 | 验证生成代码并在 COMSOL 内执行、修复、回写 | 现有注册路径继续运行。生成候选需单独取得执行资格 | G5–G8 |
 | 生成整机热固耦合、过盈配合或任意新轴承族 | 现有 BearingSpec 和 Builder 没有这些合同 | 独立能力注册及实算验收 |
 
@@ -71,7 +72,11 @@ flowchart TD
 
 Hertz 解析峰压以有限元反力作为输入，只能检查该载荷下的局部压力分布。内圈基准使用均匀内压，外圈基准使用定温和隔热端面。实际参数与公式见 [独立校核](../../examples/bearing_seeds/audit.py)。8 滚子失败实验未进入索引。整机请求命中 roller 仅代表有局部接触参考。
 
-词表无法完整处理否定、条件和未消费的物理要求。若用户请求真实热耦合，而 Intake 遗漏这些语义，当前词表无法阻止这种误解。G1 的需求覆盖检查负责发现该风险。尚未完成 G1 前，不能据此扩展支持声明。
+G1 在主题匹配前读取本轮原文和模型提案，区分热物理需求与部件参考意图。
+`bearing-requirement-coverage/1` 记录原文跨度、单位、规范值、来源、目标字段、能力与判定。
+明确的热固耦合、轴向或组合载荷、过盈、拓扑切换和缺少实际接触间隙能力的正径向游隙
+在检索前阻断。歧义或预览与严格要求错配时澄清。支持按字段名列出的完整规格和已覆盖的
+中英文表述，未知表述仍受本地词项和模型未映射条件回报的覆盖边界限制。
 
 ### 2.4 Prompt、执行计划和追踪
 

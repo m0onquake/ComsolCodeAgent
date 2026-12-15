@@ -1,6 +1,6 @@
 # 轴承 Agent 开发手册 · 从部件参考到受控分段生成
 
-适用分支 `codex/bearing-seed-context`。先读 [设计架构](BEARING_SEED_ARCHITECTURE.md) 和 [ADR 0018](adr/0018-component-references.md)。本手册给接手开发的 Agent 使用。G0 已在当前工作区实现，下一步从 G1 开始。每次只做一个可验收目标，先写会失败的测试，再改代码。遇到真实运行阻塞时继续完成独立离线工作，并将运行门标为未验证。
+适用分支 `codex/bearing-seed-context`。先读 [设计架构](BEARING_SEED_ARCHITECTURE.md) 和 [ADR 0018](adr/0018-component-references.md)。本手册给接手开发的 Agent 使用。G0 与 G1 已接入，下一步从 G2 开始。每次只做一个可验收目标，先写会失败的测试，再改代码。遇到真实运行阻塞时继续完成独立离线工作，并将运行门标为未验证。
 
 ## 1. 环境准备与数据恢复
 

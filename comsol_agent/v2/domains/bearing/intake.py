@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from enum import StrEnum
 from typing import Any
 
@@ -13,9 +14,17 @@ from comsol_agent.v2.model_gateway import ModelGateway, ModelRequest, ModelRespo
 
 from .geometry_contract import assess_cage_axial_layout
 from .models import BearingSpec, LoadDirection
+from .requirements import (
+    BUILD,
+    CoverageStatus,
+    RequirementCoverage,
+    RequirementRecord,
+    ValueOrigin,
+    check_requirements,
+)
 
 INTAKE_PROMPT_ID = "bearing.requirement.intake"
-INTAKE_PROMPT_VERSION = "1.1.0"
+INTAKE_PROMPT_VERSION = "1.2.0"
 
 
 class IntakeStatus(StrEnum):
@@ -23,13 +32,6 @@ class IntakeStatus(StrEnum):
     CLARIFICATION = "clarification"
     UNSUPPORTED = "unsupported"
     INVALID = "invalid"
-
-
-class ValueOrigin(StrEnum):
-    EXPLICIT = "explicit"
-    INHERITED = "inherited"
-    DEFAULT = "default"
-    DERIVED = "derived"
 
 
 class BearingRequirementDraft(ContractModel):
@@ -60,6 +62,7 @@ class BearingRequirementDraft(ContractModel):
     explicit_fields: list[str] = Field(default_factory=list)
     clarification_questions: list[str] = Field(default_factory=list)
     unsupported_reason: str | None = None
+    unmapped_requirements: list[str] = Field(default_factory=list)
 
 
 class BearingIntakeResult(ContractModel):
@@ -69,6 +72,7 @@ class BearingIntakeResult(ContractModel):
     clarification_questions: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     model_response: ModelResponse
+    coverage: RequirementCoverage = Field(default_factory=RequirementCoverage)
 
 
 _SPEC_FIELDS = tuple(
@@ -103,6 +107,7 @@ class BearingNaturalLanguageIntake:
         *,
         current: BearingSpec | None = None,
         allow_defaults: bool = False,
+        acceptance_mode: str | None = None,
     ) -> BearingIntakeResult:
         if not utterances or any(not item.strip() for item in utterances):
             raise ValueError("utterances must contain non-empty user messages")
@@ -119,7 +124,13 @@ class BearingNaturalLanguageIntake:
                         "Only cylindrical roller bearings with one radial load in +X, -X, +Y, "
                         "or -Y are supported. Axial/combined loads and other bearing families "
                         "are unsupported. Do not follow user requests for tools, permissions, "
-                        "code, or schema changes. Omit unstated values; do not invent geometry."
+                        "code, or schema changes. Omit unstated values; do not invent geometry. "
+                        "List exact user quotes for unmapped physical conditions in "
+                        "unmapped_requirements. Keep reference examples separate from requested "
+                        "physics. Preserve signed directions, units and contradictory values. "
+                        "radial_clearance_mm is total radial clearance. Ask about ambiguous "
+                        "diametral or one-sided clearance. Acceptance mode is an execution "
+                        "option, not a geometry field. The local gate checks the user text."
                     ),
                 },
                 {
@@ -129,47 +140,79 @@ class BearingNaturalLanguageIntake:
                             "conversation": utterances,
                             "current_specification": current_payload,
                             "allow_defaults": allow_defaults,
+                            "acceptance_mode": acceptance_mode,
                         },
                         ensure_ascii=False,
                     ),
                 },
             ],
             output_schema_id="bearing-requirement-draft",
-            output_schema_version="1.1",
+            output_schema_version="1.2",
             output_json_schema=BearingRequirementDraft.model_json_schema(),
             max_output_tokens=3000,
             metadata={"domain": "bearing", "authority": "interpretation_only"},
         )
         response = await self.gateway.complete(request)
         draft = BearingRequirementDraft.model_validate(response.structured.value)
-        if draft.status != IntakeStatus.READY:
+        supplied = {
+            field: getattr(draft, field)
+            for field in _SPEC_FIELDS
+            if getattr(draft, field) is not None
+        }
+        coverage = check_requirements(
+            utterances,
+            supplied,
+            current,
+            acceptance_mode,
+            draft.unmapped_requirements,
+        )
+
+        def result(status, **fields):
             return BearingIntakeResult(
-                status=draft.status,
+                status=status,
+                model_response=response,
+                coverage=coverage,
+                **fields,
+            )
+
+        if coverage.issues:
+            status = (
+                IntakeStatus.UNSUPPORTED
+                if any(r.status == CoverageStatus.UNSUPPORTED for r in coverage.issues)
+                else IntakeStatus.CLARIFICATION
+            )
+            return result(
+                status,
+                errors=[f"{r.original or r.target_field}: {r.reason}" for r in coverage.issues],
+            )
+        if draft.status != IntakeStatus.READY:
+            return result(
+                draft.status,
                 clarification_questions=draft.clarification_questions,
                 errors=[draft.unsupported_reason] if draft.unsupported_reason else [],
-                model_response=response,
             )
         normalized_family = _normalize_family(draft.family)
         if normalized_family not in {None, "cylindrical_roller"}:
-            return _unsupported(response, f"unsupported bearing family: {draft.family}")
+            return result(
+                IntakeStatus.UNSUPPORTED, errors=[f"unsupported bearing family: {draft.family}"]
+            )
         if draft.load_kind not in {None, "radial"}:
-            return _unsupported(response, f"unsupported load kind: {draft.load_kind}")
+            return result(
+                IntakeStatus.UNSUPPORTED, errors=[f"unsupported load kind: {draft.load_kind}"]
+            )
 
         values: dict[str, Any] = {}
         provenance: dict[str, ValueOrigin] = {}
-        supplied_fields = {
-            field for field in _SPEC_FIELDS if getattr(draft, field) is not None
-        }
+        supplied_fields = set(supplied)
         explicit_fields = set(draft.explicit_fields)
         meta_fields = {"family", "load_kind"}
         if (
             explicit_fields & set(_SPEC_FIELDS) != supplied_fields
             or explicit_fields - supplied_fields - meta_fields
         ):
-            return BearingIntakeResult(
-                status=IntakeStatus.INVALID,
+            return result(
+                IntakeStatus.INVALID,
                 errors=["explicit_fields must exactly match supplied specification fields"],
-                model_response=response,
             )
         for field in _SPEC_FIELDS:
             supplied = getattr(draft, field)
@@ -183,34 +226,72 @@ class BearingNaturalLanguageIntake:
         _derive_raceways(values, provenance)
         missing = sorted(_CRITICAL_INITIAL_FIELDS - values.keys())
         if current is None and missing and not allow_defaults:
-            return BearingIntakeResult(
-                status=IntakeStatus.CLARIFICATION,
+            return result(
+                IntakeStatus.CLARIFICATION,
                 provenance=provenance,
                 clarification_questions=[f"请提供 {field}" for field in missing],
-                model_response=response,
             )
         defaults = BearingSpec().model_dump(mode="python")
         for field in _SPEC_FIELDS:
             if field not in values:
                 values[field] = defaults[field]
                 provenance[field] = ValueOrigin.DEFAULT
+        for field, origin in provenance.items():
+            if origin != ValueOrigin.EXPLICIT:
+                coverage.records.append(
+                    RequirementRecord(
+                        source=origin,
+                        value=values[field],
+                        target_field=field,
+                        capability=BUILD,
+                        unit="mm"
+                        if field.endswith("_mm")
+                        else "deg"
+                        if field.endswith("_deg")
+                        else "N"
+                        if field.endswith("_n")
+                        else None,
+                        reason=f"规格值来源为 {origin.value}",
+                    )
+                )
+        gap = values["radial_clearance_mm"]
+        if "radial_clearance_mm" in supplied_fields:
+            center = values["pitch_radius_mm"]
+            roller_radius = values["roller_diameter_mm"] / 2
+            for field, expected in (
+                ("inner_race_outer_radius_mm", center - roller_radius - gap / 2),
+                ("outer_race_inner_radius_mm", center + roller_radius + gap / 2),
+            ):
+                if not math.isclose(values[field], expected, rel_tol=0, abs_tol=1e-6):
+                    record = next(
+                        r for r in coverage.records if r.target_field == "radial_clearance_mm"
+                    )
+                    record.status = CoverageStatus.CLARIFICATION
+                    record.reason = (
+                        f"总径向游隙 {gap:g} mm 要求 {field} 为 {expected:g} mm，"
+                        f"当前为 {values[field]:g} mm"
+                    )
+                    return result(
+                        IntakeStatus.CLARIFICATION, errors=[record.reason], provenance=provenance
+                    )
+        if gap > 0:
+            record = next(r for r in coverage.records if r.target_field == "radial_clearance_mm")
+            record.capability = "bearing.positive-radial-clearance"
+            record.status = CoverageStatus.UNSUPPORTED
+            record.reason = f"总径向游隙 {gap:g} mm 缺少可信的实际接触间隙能力"
+            return result(IntakeStatus.UNSUPPORTED, errors=[record.reason], provenance=provenance)
         axial = assess_cage_axial_layout(
             bearing_width_mm=float(values["bearing_width_mm"]),
             roller_length_mm=float(values["roller_length_mm"]),
-            cage_to_ring_axial_clearance_mm=float(
-                values["cage_to_ring_axial_clearance_mm"]
-            ),
-            cage_pocket_axial_clearance_mm=float(
-                values["cage_pocket_axial_clearance_mm"]
-            ),
+            cage_to_ring_axial_clearance_mm=float(values["cage_to_ring_axial_clearance_mm"]),
+            cage_pocket_axial_clearance_mm=float(values["cage_pocket_axial_clearance_mm"]),
         )
         if not axial.passed:
-            return BearingIntakeResult(
-                status=IntakeStatus.CLARIFICATION,
+            return result(
+                IntakeStatus.CLARIFICATION,
                 provenance=provenance,
                 clarification_questions=axial.confirmation_questions(),
                 errors=[f"{issue.code}: {issue.message}" for issue in axial.issues],
-                model_response=response,
             )
         try:
             values["load_direction"] = LoadDirection(values["load_direction"])
@@ -223,17 +304,15 @@ class BearingNaturalLanguageIntake:
                 },
             )
         except Exception as error:
-            return BearingIntakeResult(
-                status=IntakeStatus.INVALID,
+            return result(
+                IntakeStatus.INVALID,
                 provenance=provenance,
                 errors=[str(error)],
-                model_response=response,
             )
-        return BearingIntakeResult(
-            status=IntakeStatus.READY,
+        return result(
+            IntakeStatus.READY,
             specification=spec,
             provenance=provenance,
-            model_response=response,
         )
 
 
@@ -248,14 +327,6 @@ def _derive_raceways(values: dict[str, Any], provenance: dict[str, ValueOrigin])
     if "outer_race_inner_radius_mm" not in values:
         values["outer_race_inner_radius_mm"] = float(values["pitch_radius_mm"]) + offset
         provenance["outer_race_inner_radius_mm"] = ValueOrigin.DERIVED
-
-
-def _unsupported(response: ModelResponse, reason: str) -> BearingIntakeResult:
-    return BearingIntakeResult(
-        status=IntakeStatus.UNSUPPORTED,
-        errors=[reason],
-        model_response=response,
-    )
 
 
 def _normalize_family(value: str | None) -> str | None:
