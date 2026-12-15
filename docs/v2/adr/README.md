@@ -33,6 +33,7 @@
 | [0017](0017-minimal-delivery-dag-and-feedback.md) | 最小交付 DAG 与运行反馈 | Accepted |
 | [0018](0018-component-references.md) | 轴承部件基准作为独立只读规划参考 | Accepted |
 | [0019](0019-bearing-requirement-coverage.md) | 轴承需求覆盖门 | Accepted |
+| [0020](0020-bearing-explicit-tolerance.md) | 轴承需求对账与显式求解容差 | Accepted |
 
 ## 新建模板
 

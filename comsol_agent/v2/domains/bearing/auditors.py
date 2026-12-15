@@ -353,6 +353,14 @@ def engineering_preview_report(subject: Any) -> BearingAudit:
         expected = {"minimum_pa": policy.minimum_pa, "maximum_pa": policy.maximum_pa}
     checks = [
         AuditCheck(
+            name="solver_relative_tolerance",
+            passed=_solver_evidence_matches(
+                subject.get("solver_evidence", {}), spec.solver_relative_tolerance
+            ),
+            actual=subject.get("solver_evidence", {}),
+            expected=spec.solver_relative_tolerance,
+        ),
+        AuditCheck(
             name="result_target_step",
             passed=_target_result_evidence_matches(
                 result_evidence, spec.target_radial_load_n

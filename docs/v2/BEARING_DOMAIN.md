@@ -75,9 +75,9 @@ API、几何、网格、非收敛、超时和物理审计失败分开处理。
 
 ### 3.3 求解 profile
 
-engineering_preview 使用目标缩放的稀疏延续，实际相对容差最多为 1e-2，
-默认总预算 5400 s，记录具体点、容差、种子绑定和修复。
-strict_verified 保留严格 profile 和用户指定容差，不能混写二者结果。
+engineering_preview 使用目标缩放的稀疏延续，默认总预算 5400 s。仅自然语言预览在本轮未指定且无继承值时默认相对容差 0.01。strict_verified 沿用严格 profile 和规格默认值 0.001。
+两种模式按最终规格执行，包括初始化和接触修复。记录具体点、容差读回、种子绑定和修复。
+预览目标解必须有 `sol1/s1.stol` 读回证据，详见 [ADR 0020](adr/0020-bearing-explicit-tolerance.md)。
 原生初值必须显式绑定 solution/seed，不能只靠 preusesol 声明继承。
 
 ## 4. Auditor 与结果等级

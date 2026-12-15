@@ -1,7 +1,7 @@
 api_version: comsol-agent/v2alpha1
 kind: solver_strategy
 id: bearing.contact-nonconvergence
-version: 1.1.0
+version: 1.2.0
 enabled: true
 entrypoint: comsol_agent.v2.domains.bearing.contact_strategy:contact_nonconvergence_extension
 description: Bounded preload, adaptive continuation, and solver fallback for bearing contact nonconvergence.

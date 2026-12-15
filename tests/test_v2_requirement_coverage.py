@@ -216,3 +216,116 @@ async def test_missing_registered_auditor_stops_before_planning(tmp_path, monkey
     with pytest.raises(RuntimeError, match="Registry.*bearing.engineering-preview.audit"):
         await run(tmp_path, monkeypatch, FULL, GEOMETRY, events=events)
     assert events["intake"]["evidence"]["call_counts"] == {"planner": 0, "runtime": 0}
+
+
+def replay(text, quotes=(), *, mode="engineering_preview"):
+    from comsol_agent.v2.domains.bearing.requirements import check_requirements
+
+    return check_requirements([FULL + "。" + text], GEOMETRY, None, mode, list(quotes))
+
+
+def test_unmapped_quotes_must_be_accounted_for_completely():
+    reference = "参考滚子局部接触校核方法。"
+    delivery = "按工程预览验收，交付目标载荷步的应力、位移、COMSOL 原生应力图和含解 MPH。"
+    records = replay(
+        reference + delivery, ["单列", "建立三维单列圆柱滚子轴承", reference, delivery]
+    )
+    assert not records.issues
+    assert any(r.target_field == "deliverable" for r in records.records)
+    assert any(r.status == "reference" for r in records.records)
+    for extra in ("交付应力图和额外未知曲线", "参考滚子接触校核方法并计算未知项"):
+        assert replay(extra, [extra]).issues
+    assert replay("交付应力图", ["原文不存在的条件"]).issues
+
+
+@pytest.mark.parametrize("phrase", ["20 N 轴向载荷", "轴向载荷 20 N"])
+def test_axial_force_does_not_override_radial_force(phrase):
+    records = replay("另加" + phrase, ["另加" + phrase])
+    assert len(records.issues) == 1
+    assert records.issues[0].capability == "bearing.axial-load"
+    assert [r.value for r in records.records if r.target_field == "target_radial_load_n"] == [7]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "只参考球轴承的出图方式，仍建立圆柱滚子轴承。",
+        "不要求严格验证，只做工程预览。",
+        "只参考热流校核，不需要求解温度场。",
+    ],
+)
+def test_reference_and_exclusion_survive_model_overreporting(text):
+    assert not replay(text, [text]).issues
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "参考导热例子并求解温度场",
+        "交付应力图和疲劳寿命",
+        "求解摩擦力矩",
+        "转速 3000 r/min",
+        "3000 rpm",
+        "转速每分钟 3000 转",
+        "改为球轴承",
+    ],
+)
+def test_missing_model_coverage_cannot_hide_unsupported_physics(text):
+    assert any(r.status == "unsupported" for r in replay(text).issues)
+
+
+@pytest.mark.parametrize("speed", ["转速 3000 r/min", "转速 3000 rpm", "3000 r/min", "3000 rpm"])
+def test_flash_mixed_rotation_and_outputs_reported_once(speed):
+    output = "同时交付疲劳寿命和摩擦力矩"
+    coverage = replay(speed + "，" + output, [speed, output])
+    assert [r.target_field for r in coverage.issues] == [
+        "rotation",
+        "fatigue_life",
+        "friction_torque",
+    ]
+    assert coverage.issues[0].original == speed
+
+
+@pytest.mark.asyncio
+async def test_default_and_inherited_stol_are_distinct(tmp_path, monkeypatch):
+    events = {}
+    turn = await run(
+        tmp_path, monkeypatch, FULL, GEOMETRY, events=events, route="deterministic_rebuild"
+    )
+    assert events["intake"]["provenance"]["solver_relative_tolerance"] == "default"
+    assert turn.specification["solver_relative_tolerance"] == 0.01
+    events = {}
+    changed = await run(
+        tmp_path,
+        monkeypatch,
+        "载荷改为 9 N",
+        {"target_radial_load_n": 9},
+        current=BearingSpec(target_radial_load_n=7, solver_relative_tolerance=0.001),
+        events=events,
+        route="parameter_override",
+    )
+    assert events["intake"]["provenance"]["solver_relative_tolerance"] == "inherited"
+    assert changed.specification["solver_relative_tolerance"] == 0.001
+
+
+def test_origin_and_contradiction_are_not_lost():
+    text = "参考滚子局部接触校核方法并计算温度场，交付应力图和未知曲线"
+    coverage = replay(text, [text])
+    assert any(
+        r.capability == "bearing.thermal" and r.status == "unsupported" for r in coverage.issues
+    )
+    assert any(r.target_field == "unmapped" for r in coverage.issues)
+    for record in coverage.records:
+        if record.original:
+            assert (FULL + "。" + text)[record.start : record.end] == record.original
+
+
+@pytest.mark.parametrize("phrase", ["求解器相对容差 0.001", "相对容差 1e-3", "求解相对容差 0.001"])
+def test_model_cannot_drop_or_relax_an_explicit_tolerance(phrase):
+    from comsol_agent.v2.domains.bearing.requirements import check_requirements
+
+    for proposal in (GEOMETRY, dict(GEOMETRY, solver_relative_tolerance=0.01)):
+        coverage = check_requirements(
+            [FULL + "。" + phrase], proposal, None, "engineering_preview", []
+        )
+        assert any(r.target_field == "solver_relative_tolerance" for r in coverage.issues)

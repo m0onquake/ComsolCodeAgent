@@ -67,6 +67,7 @@
 默认模型演示采用 engineering_preview，必须同时满足：
 
 - 本次真实 COMSOL 目标步完成，A/B 结构审计通过；
+- [G1.1](adr/0020-bearing-explicit-tolerance.md) 要求规格、延续和修复容差一致，目标解求解后读回 `sol1/s1.stol`，预览审计拒绝缺失或漂移的绑定。变更该策略后独立打开交付 MPH 复核容差、载荷和同解结果；
 - 目标应力使用 solid.mises/1[Pa]，有限且为正，并满足版本化近似应力范围；
 - 位移使用 solid.disp/1[m]，有限；记录单位和数据来源；
 - 数值、COMSOL 原生应力图绑定同一 dataset/solution；

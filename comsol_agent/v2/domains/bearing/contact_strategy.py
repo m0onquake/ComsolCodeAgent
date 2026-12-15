@@ -150,6 +150,11 @@ class BearingContactNonconvergenceStrategy:
             "refinement": int(specification.get("refinement", max(0, attempt - 1))),
         }
         if attempt == 1:
+            evidence["initialization_tolerance_bindings"] = list(
+                apply_solver_relative_tolerance(
+                    handle.mph_model.java, spec.solver_relative_tolerance, solution_tag="sol1"
+                )
+            )
             evidence.update(self._micro_preload(handle, spec))
         elif attempt == 3:
             evidence["solver_adjustments"] = self._stabilize_solver(handle)
@@ -166,7 +171,9 @@ class BearingContactNonconvergenceStrategy:
                     }
                 )
         evidence["solver_relative_tolerance_bindings"] = list(
-            apply_solver_relative_tolerance(handle.mph_model.java, 1.0e-2, solution_tag="sol1")
+            apply_solver_relative_tolerance(
+                handle.mph_model.java, spec.solver_relative_tolerance, solution_tag="sol1"
+            )
         )
         evidence["continuation_options"] = {
             "seed_previous_solution": bool(

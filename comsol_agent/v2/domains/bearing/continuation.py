@@ -162,11 +162,7 @@ def build_continuation(
         chunks=tuple(chunks),
         max_solves=len(values),
         profile=profile,
-        effective_solver_relative_tolerance=(
-            max(spec.solver_relative_tolerance, 1.0e-2)
-            if profile == ContinuationProfile.ENGINEERING_PREVIEW
-            else spec.solver_relative_tolerance
-        ),
+        effective_solver_relative_tolerance=spec.solver_relative_tolerance,
         success_criteria=(
             (
                 "target_load_reached",

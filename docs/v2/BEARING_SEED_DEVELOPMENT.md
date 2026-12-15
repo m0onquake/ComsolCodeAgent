@@ -1,6 +1,6 @@
 # 轴承 Agent 开发手册 · 从部件参考到受控分段生成
 
-适用分支 `codex/bearing-seed-context`。先读 [设计架构](BEARING_SEED_ARCHITECTURE.md) 和 [ADR 0018](adr/0018-component-references.md)。本手册给接手开发的 Agent 使用。G0 与 G1 已接入，下一步从 G2 开始，见 [G1 交接报告](BEARING_SEED_G1_HANDOFF.md)。每次只做一个可验收目标，先写会失败的测试，再改代码。遇到真实运行阻塞时继续完成独立离线工作，并将运行门标为未验证。
+适用分支 `codex/bearing-seed-context`。先读 [设计架构](BEARING_SEED_ARCHITECTURE.md) 和 [ADR 0018](adr/0018-component-references.md)。本手册给接手开发的 Agent 使用。G0、G1 和 G1.1 已接入，下一步从 G2 开始，见 [G1 交接报告](BEARING_SEED_G1_HANDOFF.md) 和 [G1.1 验收](BEARING_SEED_G1_1_HANDOFF.md)。每次只做一个可验收目标，先写会失败的测试，再改代码。遇到真实运行阻塞时继续完成独立离线工作，并将运行门标为未验证。
 
 ## 1. 环境准备与数据恢复
 
@@ -91,6 +91,16 @@ Kernel、放宽物理门、改种子哈希或启动无关 COMSOL 求解。完成
 | 第二轮将圆柱滚子改为球轴承 | 重新判断拓扑，不复用旧 B 检查点 |
 
 **回滚**　保留旧规格读取兼容，停用新提案时对未覆盖约束继续拒绝执行。
+
+### G1.1 · 误拦截与求解精度复验
+
+执行依据见 [ADR 0020](adr/0020-bearing-explicit-tolerance.md)。后续修改 Intake、延续和修复时，按以下顺序回归。
+
+1. 运行 `.venv/bin/python -m pytest -q tests/test_v2_requirement_coverage.py tests/test_v2_model_gateway.py tests/test_v2_bearing_domain.py`。故意把“单列”、参考方法、标准交付加入模型未映射清单。完整已知内容应进入规划，附加未知输出仍应澄清。测试 7 N → 9 N 仍走参数路径。
+2. 真实模型用 `plan_only` 分别提交完整 0.001 原文、0.01 加否定热场与严格模式、原文加热固耦合和轴向 20 N、原文加转速与额外交付。前两项核对规格与引用。后两项必须在检索前阻断，检查具体能力缺口、零 Planner 和零 Runtime，不得将 20 N 报为径向冲突。
+3. 改动求解策略时必须用原始完整输入走生产 `live`，启用隔离、锁和超时。核对 A/B、每个载荷点、失败时的可信检查点与修复预算、最终 `stol` 和目标解。禁止删去参考、交付或用户容差来获得成功。
+4. 单独启动 COMSOL，打开含解 MPH 的校验副本。检查载荷方向、目标值、解编号、容差和数据集；应力和位移与交付值的相对偏差须不超过 1e-7。核对原生图与同一解的绑定及所有产物哈希。预览不能代替严格力平衡或作为已验证记忆。
+5. 执行全量回归、变更文件 lint 和种子校验。分别记录离线、真实模型、真实求解及独立复读结果，失败时保留证据及最后可信点。
 
 ### G2 · 分段合同与只读代码上下文
 

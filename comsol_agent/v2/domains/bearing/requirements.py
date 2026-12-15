@@ -87,6 +87,12 @@ _LENGTH_FIELDS = {
     "mesh_contact_size_mm": r"接触(?:区)?网格(?:尺寸)?|接触区|contact mesh (?:size)?",
 }
 _CAPABILITY_GAPS = {
+    "rotation": (
+        r"转速|旋转速度|每分钟\s*\d+\s*转|rotational speed",
+        "bearing.rotation",
+    ),
+    "fatigue_life": (r"疲劳寿命|额定寿命|fatigue life", "bearing.fatigue-life"),
+    "friction_torque": (r"摩擦(?:力矩|转矩)|friction torque", "bearing.friction-torque"),
     "thermal_coupling": (
         r"热[–-]?固耦合|热[–-]?结构耦合|热力耦合|thermo[ -]?(?:mechanical|elastic) coupling",
         "bearing.thermomechanical",
@@ -119,10 +125,12 @@ _FORCE = {"n": 1.0, "kn": 1000.0, "mn": 0.001}
 _ANGLE = {"°": 1.0, "度": 1.0, "deg": 1.0, "degrees": 1.0}
 _REFERENCE = r"仅参考|只参考|参考|借鉴|对照|\b(?:reference|refer to|consult)\b"
 _NEGATION = (
-    r"不(?:求解|计算|施加|考虑|要求)|无须|无需|\b(?:no|without|do not (?:solve|apply|model))\b"
+    r"(?:不需要|不要求|无须|无需)(?:求解|计算|施加|考虑|进行|启用|输出|交付|做|用)?"
+    r"|不(?:求解|计算|施加|考虑|进行|启用|输出|交付|做|用)"
+    r"|\b(?:no|without|do not (?:solve|apply|model))\b"
 )
 _REQUEST_ACTION = (
-    r"求解|施加|计算|引入|启用|进行|要求|需要|并|\b(?:solve|apply|model|and|with)\b"
+    r"求解|施加|计算|引入|启用|进行|要求|需要|并|交付|输出|改为|改成|改用|采用|建立|\b(?:solve|apply|model|and|with)\b"
 )
 _INTENT = re.compile(rf"(?:{_REFERENCE})|(?:{_NEGATION})|(?:{_REQUEST_ACTION})", re.I)
 _CLAUSE = r"[^，。；,;!?\n]+"
@@ -140,25 +148,43 @@ def _span(index: int, match: re.Match, field: str, capability: str, **kwargs) ->
     )
 
 
+def _reference(text: str, start: int, end: int) -> bool:
+    markers = list(_INTENT.finditer(text, start, end))
+    return bool(markers and re.fullmatch(rf"{_REFERENCE}|{_NEGATION}", markers[-1][0], re.I))
+
+
+# Only the fixed, already supported delivery contract. Unknown words and numerical
+# conditions must remain visible when reconciling model-reported spans.
+_OUTPUTS = re.compile(
+    r"(?:COMSOL\s*)?原生应力图|(?:含解|已解)\s*MPH|目标载荷步(?:的)?(?:应力|位移)|"
+    r"应力图|应力|位移|solved MPH|native (?:stress )?plot|target stress|displacement", re.I
+)
+_REFERENCE_METHOD = re.compile(
+    rf"(?:{_REFERENCE})(?:滚子(?:局部)?接触|赫兹接触|Hertz\s*接触)(?:校核|验证)(?:方法)?",
+    re.I,
+)
+
+
 def _physics(index: int, text: str) -> Iterator[RequirementRecord]:
     for clause in re.finditer(_CLAUSE, text):
         for field, (pattern, capability) in _CAPABILITY_GAPS.items():
-            quantity = rf"(?:{_SEP}(?P<number>{_NUM})\s*(?P<unit>[A-Za-zμµ°]+)?)?"
+            # Match the entire dimensional phrase, including units with a slash.
+            quantity = rf"(?:{_SEP}(?P<number>{_NUM})\s*(?P<unit>r\s*/\s*min|[A-Za-zμµ°]+)?)?"
+            if field == "rotation":
+                pattern = rf"(?:{pattern})|(?={_NUM}\s*(?:rpm|r\s*/\s*min)(?![A-Za-z]))"
+            if field == "load_kind":
+                prefix = rf"(?P<force>{_NUM})\s*(?P<force_unit>kN|mN|N)\s*(?:的)?\s*"
+                pattern = rf"(?:{prefix})?(?:{pattern})"
             constraint = re.compile(rf"(?:{pattern}){quantity}", re.I)
             for match in constraint.finditer(text, clause.start(), clause.end()):
-                markers = list(_INTENT.finditer(text, clause.start(), match.start()))
-                reference = (
-                    field != "family"
-                    and markers
-                    and re.fullmatch(rf"(?:{_REFERENCE}|{_NEGATION})", markers[-1][0], re.I)
-                )
+                reference = _reference(text, clause.start(), match.start())
                 yield _span(
                     index,
                     match,
                     field,
                     capability,
-                    value=match["number"],
-                    unit=match["unit"],
+                    value=match.groupdict().get("force") or match["number"],
+                    unit=match.groupdict().get("force_unit") or match["unit"],
                     status=CoverageStatus.REFERENCE if reference else CoverageStatus.UNSUPPORTED,
                     reason=("仅保留参考或排除意图" if reference else f"缺少物理能力 {capability}"),
                 )
@@ -169,14 +195,32 @@ def _physics(index: int, text: str) -> Iterator[RequirementRecord]:
             re.I,
         ).finditer(text, clause.start(), clause.end()):
             mode = PREVIEW if re.search(r"preview|预览", match[0], re.I) else STRICT
+            reference = _reference(text, clause.start(), match.start())
             yield _span(
                 index,
                 match,
                 "acceptance_mode",
                 AUDITORS[mode],
                 value=mode,
-                reason="用户指定验收等级",
+                status=CoverageStatus.REFERENCE if reference else CoverageStatus.COVERED,
+                reason="参考或排除的验收等级" if reference else "用户指定验收等级",
             )
+        for match in _REFERENCE_METHOD.finditer(text, clause.start(), clause.end()):
+            yield _span(
+                index, match, "reference_method", BUILD,
+                status=CoverageStatus.REFERENCE, reason="仅供接触校核参考",
+            )
+        for match in _OUTPUTS.finditer(text, clause.start(), clause.end()):
+            reference = _reference(text, clause.start(), match.start())
+            yield _span(
+                index, match, "deliverable", AUDITORS[PREVIEW],
+                status=CoverageStatus.REFERENCE if reference else CoverageStatus.COVERED,
+                value=match[0], reason="目标解的既有交付项",
+            )
+        for match in re.compile(r"单列|single[ -]row", re.I).finditer(
+            text, clause.start(), clause.end()
+        ):
+            yield _span(index, match, "row_count", BUILD, value=1, reason="单列拓扑")
         for match in re.compile(
             r"圆柱滚子轴承|cylindrical roller bearing|cylindrical_roller|三维|3D|二维|2D", re.I
         ).finditer(text, clause.start(), clause.end()):
@@ -217,7 +261,9 @@ def _number_record(index, match, field, factors, canonical, *, capability=BUILD)
     )
 
 
-def _numeric(index: int, text: str) -> Iterator[RequirementRecord]:
+def _numeric(
+    index: int, text: str, physical: list[RequirementRecord]
+) -> Iterator[RequirementRecord]:
     shared_mm = bool(
         re.search(r"(?:长度单位均为|长度单位为)\s*mm|(?:all )?lengths in mm", text, re.I)
     )
@@ -267,8 +313,8 @@ def _numeric(index: int, text: str) -> Iterator[RequirementRecord]:
         ),
         (
             "solver_relative_tolerance",
-            rf"(?:solver_relative_tolerance|求解相对容差|solver relative tolerance){_SEP}"
-            rf"(?P<number>{_NUM})(?P<unit>%?)",
+            rf"(?:solver_relative_tolerance|(?:求解器?)?相对容差|solver relative tolerance){_SEP}"
+            rf"(?P<number>{_NUM})(?P<unit>%)?",
             {},
         ),
     ):
@@ -301,7 +347,14 @@ def _numeric(index: int, text: str) -> Iterator[RequirementRecord]:
         rf"(?:target_radial_load_n{_SEP}(?P<json>{_NUM})|"
         rf"(?P<number>{_NUM})\s*(?P<unit>kN|mN|N)(?![A-Za-z0-9_/]))"
     )
-    forces = list(re.finditer(force_pattern, text, re.I))
+    # Only skip a force when the capability check has actually claimed its span.
+    forces = [
+        match for match in re.finditer(force_pattern, text, re.I)
+        if not any(
+            r.target_field == "load_kind" and r.start <= match.start() and r.end >= match.end()
+            for r in physical
+        )
+    ]
     for i, match in enumerate(forces):
         if i + 1 < len(forces) and re.fullmatch(
             r"\s*(?:改成|改为|调整至|变为|to|->|→)\s*",
@@ -342,6 +395,30 @@ def _numeric(index: int, text: str) -> Iterator[RequirementRecord]:
             )
 
 
+_CONNECTORS = re.compile(
+    r"[\s，。；、,;.!?？：:]+|建立|一个|仅参考|只参考|参考|借鉴|对照|仍|的|出图方式|"
+    r"校核方法|校核|验收|交付|目标载荷步|只做|和|与|按|并|另外|另加|同时|"
+    rf"(?:{_NEGATION})|求解|施加|输出",
+    re.I,
+)
+
+
+def _unresolved_quote(text: str, start: int, end: int, local: list[RequirementRecord]) -> bool:
+    # Blank only positions already accounted for by a local check. A mixed quote
+    # still requires clarification for any residue, even after a known prefix.
+    residual = list(text[start:end])
+    covered = False
+    for item in local:
+        if item.target_field == "unmapped" or item.start is None or item.end is None:
+            continue
+        left = max(item.start, start) - start
+        right = min(item.end, end) - start
+        if left < right:
+            residual[left:right] = " " * (right - left)
+            covered = True
+    return not covered or bool(_CONNECTORS.sub("", "".join(residual)))
+
+
 def check_requirements(
     utterances: list[str],
     proposal: dict,
@@ -351,7 +428,8 @@ def check_requirements(
 ) -> RequirementCoverage:
     records: list[RequirementRecord] = []
     for index, text in enumerate(utterances):
-        local = [*_physics(index, text), *_numeric(index, text)]
+        physical = list(_physics(index, text))
+        local = [*physical, *_numeric(index, text, physical)]
         for match in re.finditer(
             rf"{_NUM}\s*(?:N\s*/\s*mm|mm|cm|μm|µm|um|m|MPa|GPa|Pa|psi|W|kW|K|°C|"
             r"rpm|lbf|kgf)(?![A-Za-z0-9_])",
@@ -371,6 +449,8 @@ def check_requirements(
                 )
         for quote in unmapped:
             if quote and (start := text.find(quote)) >= 0:
+                if not _unresolved_quote(text, start, start + len(quote), local):
+                    continue
                 local.append(
                     RequirementRecord(
                         original=quote,
@@ -389,7 +469,11 @@ def check_requirements(
             continue
         field = record.target_field
         expected = proposal.get(field)
-        if field in {"family", "model_dimension"}:
+        if field == "deliverable":
+            continue
+        if field == "row_count":
+            expected = 1
+        elif field in {"family", "model_dimension"}:
             expected = "cylindrical_roller" if field == "family" else 3
         elif field == "acceptance_mode":
             expected = acceptance_mode

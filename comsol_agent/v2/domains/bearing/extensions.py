@@ -189,6 +189,7 @@ def bearing_extensions() -> list[Any]:
             ExtensionKind.AUDITOR,
             ["bearing.engineering-preview.audit"],
             "Approximate-stress acceptance auditor for non-promotable engineering previews.",
+            version="1.1.0",
             comsol="model_read",
         ),
         BearingEngineeringPreviewAuditor(),
@@ -210,6 +211,7 @@ def bearing_extensions() -> list[Any]:
             ExtensionKind.DETERMINISTIC_PATH,
             ["bearing.dynamic-load-continuation"],
             "Direction-aware bounded radial-load continuation path.",
+            version="1.1.0",
             comsol="solve",
             requires=[
                 {"kind": "auditor", "capability": "bearing.physics.audit"},
@@ -227,7 +229,7 @@ def bearing_extensions() -> list[Any]:
             "bearing contact nonconvergence."
         ),
         comsol="solve",
-        version="1.1.0",
+        version="1.2.0",
         requires=[
             {"kind": "builder", "capability": "bearing.cylindrical-roller.build"},
             {

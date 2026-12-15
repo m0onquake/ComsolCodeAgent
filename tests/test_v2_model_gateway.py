@@ -272,9 +272,10 @@ async def test_chinese_full_requirement_becomes_strict_spec_with_provenance() ->
 
 
 @pytest.mark.asyncio
-async def test_intake_normalizes_bounded_cylindrical_family_aliases() -> None:
+@pytest.mark.parametrize("family", ["cylindrical roller", "single-row cylindrical roller bearing"])
+async def test_intake_normalizes_bounded_cylindrical_family_aliases(family) -> None:
     draft = _zero_gap_draft()
-    draft["family"] = "cylindrical roller"
+    draft["family"] = family
     draft["explicit_fields"] = [*draft["explicit_fields"], "family", "load_kind"]
 
     result = await BearingNaturalLanguageIntake(

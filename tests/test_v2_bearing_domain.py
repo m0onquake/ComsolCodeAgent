@@ -839,11 +839,12 @@ def test_adaptive_reaction_continuation_starts_at_measured_force() -> None:
     assert refined.max_solves <= 32
 
 
-def test_engineering_preview_uses_sparse_pointwise_plan_and_preview_tolerance() -> None:
+@pytest.mark.parametrize("stol", [0.001, 0.01])
+def test_engineering_preview_preserves_specified_tolerance(stol) -> None:
     spec = variant(
         target_radial_load_n=5.0,
         load_direction=LoadDirection.POSITIVE_Y,
-        solver_relative_tolerance=1.0e-3,
+        solver_relative_tolerance=stol,
     )
     mph_model = _FakeMphModel()
     handle = SimpleNamespace(mph_model=mph_model, is_modified=False)
@@ -862,7 +863,7 @@ def test_engineering_preview_uses_sparse_pointwise_plan_and_preview_tolerance() 
             "reuse_previous_solution": True,
         }
     ]
-    assert result["effective_solver_relative_tolerance"] == 1.0e-2
+    assert result["effective_solver_relative_tolerance"] == stol
     assert result["success_criteria"][-1] == "engineering_preview_audit_passed"
     DynamicLoadContinuation().execute_model(
         handle,
@@ -872,7 +873,7 @@ def test_engineering_preview_uses_sparse_pointwise_plan_and_preview_tolerance() 
             "point_n": 0.0001,
         },
     )
-    assert mph_model.java.solutions["sol1"].stationary.properties["stol"] == 1.0e-2
+    assert mph_model.java.solutions["sol1"].stationary.properties["stol"] == stol
 
 
 def test_failed_interval_refinement_does_not_jump_past_failed_load() -> None:
@@ -900,11 +901,14 @@ def test_registered_contact_strategy_executes_typed_manifest_initialization(
     })
     handle = SimpleNamespace(mph_model=_FakeMphModel(), is_modified=False)
     first = strategy.execute_model(handle, {"spec": spec_input(BearingSpec()), "attempt": 1})
+    assert first["initialization_tolerance_bindings"][0]["actual"] == 0.001
+    assert first["solver_relative_tolerance_bindings"][0]["actual"] == 0.001
     assert first["continuation_options"]["seed_previous_solution"] is True
     assert first["continuation_options"]["initialization_seed_available"] is True
     second = strategy.execute_model(handle, {
         "spec": spec_input(BearingSpec()), "attempt": 2, "failed_point_n": 0.003,
     })
+    assert second["solver_relative_tolerance_bindings"][0]["actual"] == 0.001
     assert second["continuation_options"]["failure_interval_upper_n"] == 0.003
     assert second["continuation_options"]["failure_interval_substeps"] == 4
 
@@ -1109,6 +1113,13 @@ async def test_engineering_preview_accepts_approximate_stress_without_force_bala
 
     assert strict["passed"] is False
     assert preview["passed"] is True
+    mismatched = {"requested": 0.001, "bindings": [{"property": "stol", "actual": 0.01}]}
+    for bad_binding in ({}, mismatched):
+        rejected = await BearingEngineeringPreviewAuditor().audit(
+            dict(subject, solver_evidence=bad_binding)
+        )
+        assert not rejected["passed"]
+        assert "solver_relative_tolerance" in rejected["errors"]
     assert preview["evidence"]["promotion_eligible"] is False
     assert set(preview["evidence"]["strict_balance_warnings"]) == {
         "support_reaction_balance",
@@ -1252,7 +1263,7 @@ async def test_manifest_discovery_loads_complete_plugin_without_kernel_edits() -
     async with selected.snapshot() as snapshot:
         assert snapshot.versions["bearing.cylindrical-roller.builder"] == "1.2.0"
         assert snapshot.versions["bearing.cylindrical-roller.skill"] == "1.1.0"
-        assert snapshot.versions["bearing.contact-nonconvergence"] == "1.1.0"
+        assert snapshot.versions["bearing.contact-nonconvergence"] == "1.2.0"
 
 
 def test_kernel_stays_domain_neutral() -> None:

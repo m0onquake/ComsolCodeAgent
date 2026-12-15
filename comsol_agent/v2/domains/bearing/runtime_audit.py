@@ -183,6 +183,10 @@ class ReviewedStrictAuditCollector:
         java.result().dataset(dataset).set("solution", "sol1")
         if str(java.result().dataset(dataset).getString("solution")) != "sol1":
             raise RuntimeError("target dataset is not bound to continuation solution sol1")
+        # Re-read the solved target node without rewriting any solver settings.
+        actual_stol = float(java.sol("sol1").feature("s1").getDouble("stol"))
+        if not math.isclose(actual_stol, spec.solver_relative_tolerance, rel_tol=1e-12):
+            raise RuntimeError(f"target sol1/s1.stol mismatch: {actual_stol}")
         target_results = evaluate_target_results(
             java,
             dataset=dataset,
@@ -242,6 +246,14 @@ class ReviewedStrictAuditCollector:
             "native_plot_evidence": plot,
             "solver_evidence": {
                 "profile": "engineering_preview",
+                "requested": spec.solver_relative_tolerance,
+                "bindings": [{
+                    "solution_tag": "sol1",
+                    "feature_tag": "s1",
+                    "property": "stol",
+                    "actual": actual_stol,
+                    "source": "java:Solution/Stationary.postsolve_readback",
+                }],
                 "strict_balance_postprocessing_skipped": True,
             },
             "solved_mph": str(solved_mph) if solved_mph.is_file() else "",

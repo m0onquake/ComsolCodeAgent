@@ -46,6 +46,8 @@ Auditor 的 ID/version/kind/capability；`RegistryToolExecutor` 与轴承工作�
 Context Pack 在 Prompt 中明确标记为 untrusted quoted data。RAG 引用可追溯，但不变成执行权限
 或物理真理。
 
+轴承 Intake Prompt [1.3.0](adr/0020-bearing-explicit-tolerance.md) 沿用提案 schema 1.2，要求模型分开报告新增物理和交付项。标准交付和参考方法由本地再核对，未知残余仍需澄清。只有预览缺省且无继承值时才填入 0.01，规划后不可放宽显式容差。
+
 V2 Driver 同时提供独立部件观察。Planner Prompt 1.2.0 和输出 schema 1.1 使用
 `component_references_untrusted` 与可选 `cited_component_ids`。部件引用须唯一且来自本轮，
 不能替代整机 Context Pack 的必选引用。没有部件命中时其引用数组只能为空。角色、预算、
