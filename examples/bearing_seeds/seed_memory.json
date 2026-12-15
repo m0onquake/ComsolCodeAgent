@@ -1,0 +1,739 @@
+{
+  "schema_version": "1.0",
+  "records": [
+    {
+      "id": "component-ring_f48e1156502f44bba9effb7025fa58c7",
+      "layer": "episodic",
+      "type": "observation",
+      "status": "candidate",
+      "summary": "轴承内圈受均匀内压。3D 八分之一对称、开口端、厚壁圆筒 Lamé 应力与位移。按径向坐标投影应力和位移，对照内外壁解析值和两个对称面反力。已知均匀配合压力。没有轴与套圈相互接触，不能由此推出过盈量、滚动载荷或疲劳寿命。",
+      "content_ref": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/audit.json",
+      "structured": {
+        "case": "ring",
+        "entry": "models.py:annulus",
+        "parameters": {
+          "E0": "210[GPa]",
+          "nu0": "0.30",
+          "rho0": "7850[kg/m^3]",
+          "ri": "20[mm]",
+          "ro": "27[mm]",
+          "width": "18[mm]",
+          "pfit": "20[MPa]"
+        },
+        "checks": {
+          "inner_area_m2": {
+            "actual": 0.00028274333034614845,
+            "reference": 0.00028274333882308137,
+            "relative_error": 2.998101723485321e-8,
+            "limit": 0.001,
+            "passed": true
+          },
+          "inner_hoop_Pa": {
+            "actual": 68641216.16501366,
+            "reference": 68632218.84498481,
+            "relative_error": 0.0001310946983830315,
+            "limit": 0.005,
+            "passed": true
+          },
+          "inner_ur_m": {
+            "actual": 7.107828858342298e-6,
+            "reference": 7.107830366189031e-6,
+            "relative_error": 2.1213881804403935e-7,
+            "limit": 0.002,
+            "passed": true
+          },
+          "outer_area_m2": {
+            "actual": 0.0003817034968476024,
+            "reference": 0.0003817035074111598,
+            "relative_error": 2.7674771654375864e-8,
+            "limit": 0.001,
+            "passed": true
+          },
+          "outer_hoop_Pa": {
+            "actual": 48635008.02371143,
+            "reference": 48632218.844984815,
+            "relative_error": 0.00005735248756599052,
+            "limit": 0.005,
+            "passed": true
+          },
+          "outer_ur_m": {
+            "actual": 6.252712661429519e-6,
+            "reference": 6.2527138514980476e-6,
+            "relative_error": 1.9032832093567736e-7,
+            "limit": 0.002,
+            "passed": true
+          },
+          "reaction_x_N": {
+            "actual": -3599.9997833908064,
+            "reference": -3599.9999999999995,
+            "relative_error": 6.016922030640773e-8,
+            "limit": 0.002,
+            "passed": true
+          },
+          "reaction_y_N": {
+            "actual": -3599.999783065696,
+            "reference": -3599.9999999999995,
+            "relative_error": 6.025952870913898e-8,
+            "limit": 0.002,
+            "passed": true
+          }
+        },
+        "mesh": {
+          "inner_ur": {
+            "relative_change": 1.4477719985084292e-6,
+            "limit": 0.002,
+            "passed": true
+          },
+          "outer_ur": {
+            "relative_change": 1.2532438604662133e-6,
+            "limit": 0.002,
+            "passed": true
+          },
+          "inner_hoop": {
+            "relative_change": 0.0002863363361171878,
+            "limit": 0.002,
+            "passed": true
+          },
+          "outer_hoop": {
+            "relative_change": 0.00014352317651522561,
+            "limit": 0.002,
+            "passed": true
+          }
+        },
+        "use": "按径向坐标投影应力和位移，对照内外壁解析值和两个对称面反力。",
+        "limitations": "已知均匀配合压力。没有轴与套圈相互接触，不能由此推出过盈量、滚动载荷或疲劳寿命。",
+        "artifacts": [
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/audit.json",
+            "media_type": null,
+            "sha256": "39fdca376d165cc79755e5abae72ea7303edb862959056331755c46934671ef8",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/run.py",
+            "media_type": null,
+            "sha256": "45ea2f9a904bd0133100c1789a15fe9d8e03275e89770a2239e2a6f8da12fa77",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/models.py",
+            "media_type": null,
+            "sha256": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/audit.py",
+            "media_type": null,
+            "sha256": "45dbd4d49a02f474bec55c8980bff7eee0583eaf198eb8d3ca63df91cc1b97da",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/solve_runtime.json",
+            "media_type": null,
+            "sha256": "629cb2ababc15cdc8e6f4cd38b7c956d3ca3b2128ead7026b74f8a8ba7a1f849",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/solve.log",
+            "media_type": null,
+            "sha256": "9876f6f51e4be477ecbf4449d2de1059791592d90531147eb1c9173140698303",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/reopen_runtime.json",
+            "media_type": null,
+            "sha256": "629cb2ababc15cdc8e6f4cd38b7c956d3ca3b2128ead7026b74f8a8ba7a1f849",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/reopen.log",
+            "media_type": null,
+            "sha256": "95fa3aa9a54cd2f420378b7afa97651fb6cdea17a3f5e415cb0ca1540c9e6bc4",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/coarse/solved.mph",
+            "media_type": null,
+            "sha256": "14d0ed860549ec84f9c4170f785a4b76017398e380f4ef4ed5e41600471bcf56",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/coarse/configured.mph",
+            "media_type": null,
+            "sha256": "2ab648a6d6436b1b3fd6c5650e5ae21991b8dfb276014f6110a4682929e30921",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/coarse/field.png",
+            "media_type": null,
+            "sha256": "07d66923b32fb9ee3469e6b427cf73a0350964dec0b32b25118661f80f2f7d07",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/coarse/measurements.json",
+            "media_type": null,
+            "sha256": "266dc0c519638a80e16b52f6ed0ac47dc2aa0542db78ec4f9c1ff31d7e649898",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/coarse/reopened.json",
+            "media_type": null,
+            "sha256": "96a54976640078f716744cd378bba907f5699c8d2a35450eda352ee3b5de65b3",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/fine/solved.mph",
+            "media_type": null,
+            "sha256": "b0337079b5bc3942ee209afcb1df53031fc6f5d5c90ed7783e1f426259032a50",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/fine/configured.mph",
+            "media_type": null,
+            "sha256": "a9272ed285fd83394dfaf723eed74bd451f30a7efc4501be7db8de4db844075a",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/fine/field.png",
+            "media_type": null,
+            "sha256": "31d892d0d714392982769dadb2cdd2674c9031369100d331ea1d28176ad0174e",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/fine/measurements.json",
+            "media_type": null,
+            "sha256": "ad22ecfc95b8066cedbdab37db486b7c1e1772fe73934abcd85e7d8e0e77acf0",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/ring_f48e1156502f44bba9effb7025fa58c7/fine/reopened.json",
+            "media_type": null,
+            "sha256": "f4f9b69d5ec0818c0eab11e68cc1c97be53d64b8889f9d8b68be4ff0947d27a1",
+            "source": null
+          }
+        ],
+        "source_hashes": {
+          "models.py": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+          "run.py": "45ea2f9a904bd0133100c1789a15fe9d8e03275e89770a2239e2a6f8da12fa77",
+          "audit.py": "45dbd4d49a02f474bec55c8980bff7eee0583eaf198eb8d3ca63df91cc1b97da"
+        },
+        "promotion_eligible": false,
+        "validation": "component_benchmark"
+      },
+      "provenance": {
+        "run_id": "ring_f48e1156502f44bba9effb7025fa58c7",
+        "git_commit": "3eff57266c634c27f8faf26020b6cf1cf013edef",
+        "code_hash": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+        "comsol_version": "6.2.0.290",
+        "agent_version": "2.0",
+        "agent_schema": "1.0",
+        "contract_version": "bearing-component-benchmark/1",
+        "producer": {
+          "kind": "benchmark",
+          "identifier": "bearing-seeds",
+          "version": "1.0.0",
+          "uri": null
+        },
+        "parent_ids": []
+      },
+      "compatibility": {
+        "domain": "bearing",
+        "topology_signature": "component.ring",
+        "comsol": "==6.2.*",
+        "agent_api": "==2.0",
+        "builder_versions": {},
+        "contract_versions": {},
+        "scopes": []
+      },
+      "quality": {
+        "execution_passed": false,
+        "physical_audit_passed": false,
+        "audit_score": 0.0,
+        "unresolved_high_warnings": 0,
+        "adoption_count": 0,
+        "adoption_success_count": 0
+      },
+      "citations": [],
+      "relations": [],
+      "created_at": "2026-12-14T17:59:35.818049Z",
+      "validated_at": null,
+      "schema_version": "1.0"
+    },
+    {
+      "id": "component-roller_138ba286f2304b4088c95733276c52d0",
+      "layer": "episodic",
+      "type": "observation",
+      "status": "candidate",
+      "summary": "滚子与平面滚道 Hertz 线接触。2D 平面应变，直径切面下压，装配对、增广拉格朗日。从对称半域反力恢复线载荷，用实际接触压力及二阶矩核验峰值和等效半宽。局部直滚子近似。不可外推为球接触、有限长端部峰值、整圈载荷或真实游隙。",
+      "content_ref": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/audit.json",
+      "structured": {
+        "case": "roller",
+        "entry": "models.py:roller",
+        "parameters": {
+          "E0": "210[GPa]",
+          "nu0": "0.30",
+          "rho0": "7850[kg/m^3]",
+          "rollR": "5[mm]",
+          "push": "3[um]",
+          "span": "12[mm]",
+          "depth": "8[mm]"
+        },
+        "checks": {
+          "drive_m": {
+            "actual": -3.000000000000001e-6,
+            "reference": -3e-6,
+            "relative_error": 2.8234431575143343e-16,
+            "limit": 0.00001,
+            "passed": true
+          },
+          "support_N_per_m": {
+            "actual": 104319.24541548893,
+            "reference": 104319.24541548302,
+            "relative_error": 5.663458894076766e-14,
+            "limit": 0.002,
+            "passed": true
+          },
+          "contact_N_per_m": {
+            "actual": 104319.98632736693,
+            "reference": 104319.24541548302,
+            "relative_error": 7.102350874589892e-6,
+            "limit": 0.005,
+            "passed": true
+          },
+          "Hertz_peak_Pa": {
+            "actual": 871729995.5728072,
+            "reference": 875379220.7026796,
+            "relative_error": 0.004168736295731529,
+            "limit": 0.05,
+            "passed": true
+          },
+          "Hertz_equivalent_half_width_m": {
+            "actual": 0.00007667795193877874,
+            "reference": 0.00007586619912756556,
+            "relative_error": 0.01069979543654549,
+            "limit": 0.05,
+            "passed": true
+          }
+        },
+        "mesh": {
+          "normal": {
+            "relative_change": 0.000021853419512329886,
+            "limit": 0.02,
+            "passed": true
+          },
+          "peak": {
+            "relative_change": 0.0000189966672193842,
+            "limit": 0.02,
+            "passed": true
+          },
+          "moment": {
+            "relative_change": 0.0037961096995529076,
+            "limit": 0.02,
+            "passed": true
+          }
+        },
+        "use": "从对称半域反力恢复线载荷，用实际接触压力及二阶矩核验峰值和等效半宽。",
+        "limitations": "局部直滚子近似。不可外推为球接触、有限长端部峰值、整圈载荷或真实游隙。",
+        "artifacts": [
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/audit.json",
+            "media_type": null,
+            "sha256": "087da4178565fe3ab07acb32a6abbc8f53b648cf06d175ffb19d525e39f70eb3",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/run.py",
+            "media_type": null,
+            "sha256": "45ea2f9a904bd0133100c1789a15fe9d8e03275e89770a2239e2a6f8da12fa77",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/models.py",
+            "media_type": null,
+            "sha256": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/audit.py",
+            "media_type": null,
+            "sha256": "45dbd4d49a02f474bec55c8980bff7eee0583eaf198eb8d3ca63df91cc1b97da",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/solve_runtime.json",
+            "media_type": null,
+            "sha256": "629cb2ababc15cdc8e6f4cd38b7c956d3ca3b2128ead7026b74f8a8ba7a1f849",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/solve.log",
+            "media_type": null,
+            "sha256": "307615d1501121a29e658fda108eb08e6b4990c1eaa35ea5d5082edc7d024027",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/reopen_runtime.json",
+            "media_type": null,
+            "sha256": "629cb2ababc15cdc8e6f4cd38b7c956d3ca3b2128ead7026b74f8a8ba7a1f849",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/reopen.log",
+            "media_type": null,
+            "sha256": "57f9441cac4b16cb2be2fcafd8bbc90a862881a23b4770855a7df01412e4712a",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/coarse/solved.mph",
+            "media_type": null,
+            "sha256": "2021e5a3dc37330df93418e639dd23069d02cd65bce59ec876492ce46922afa6",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/coarse/configured.mph",
+            "media_type": null,
+            "sha256": "dcfa175a7aedcbf3ce65934506600c4357660656f0252ac31f0d1c5582b08306",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/coarse/field.png",
+            "media_type": null,
+            "sha256": "69c734e310180e0089fc7df92a25d99601ce611d9e896830f67ae5341754e8d0",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/coarse/measurements.json",
+            "media_type": null,
+            "sha256": "5e4cc7e6c85b02b95388010dec811bb8e9860db514fe86154292dd0b0ee42702",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/coarse/reopened.json",
+            "media_type": null,
+            "sha256": "981b1209f4ae1df017f574c05218e3c8c154047be852eb0723ec8105e6b3a571",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/fine/solved.mph",
+            "media_type": null,
+            "sha256": "162306e7ff69ea3ef76a7d56940187bc8167ca607084aaef0212a89af9995c65",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/fine/configured.mph",
+            "media_type": null,
+            "sha256": "0634c1893fcbbc002c38a82fdcc81ad87aee9bad2f9c71765fb7f42e3745c89e",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/fine/field.png",
+            "media_type": null,
+            "sha256": "cfc28c76c8096f1d6ffde08969ee5ba38138cd5015fb22973fa0586f24cb438d",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/fine/measurements.json",
+            "media_type": null,
+            "sha256": "5cbf15e1225d3844a457764b3b44293b371db84a7e003ea77824ecb1b3dab476",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/roller_138ba286f2304b4088c95733276c52d0/fine/reopened.json",
+            "media_type": null,
+            "sha256": "cc56d327befbfcee34dd0c40767b6602aa8ffa3e0c77e78ee1ddbfa2b79cea69",
+            "source": null
+          }
+        ],
+        "source_hashes": {
+          "models.py": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+          "run.py": "45ea2f9a904bd0133100c1789a15fe9d8e03275e89770a2239e2a6f8da12fa77",
+          "audit.py": "45dbd4d49a02f474bec55c8980bff7eee0583eaf198eb8d3ca63df91cc1b97da"
+        },
+        "promotion_eligible": false,
+        "validation": "component_benchmark"
+      },
+      "provenance": {
+        "run_id": "roller_138ba286f2304b4088c95733276c52d0",
+        "git_commit": "3eff57266c634c27f8faf26020b6cf1cf013edef",
+        "code_hash": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+        "comsol_version": "6.2.0.290",
+        "agent_version": "2.0",
+        "agent_schema": "1.0",
+        "contract_version": "bearing-component-benchmark/1",
+        "producer": {
+          "kind": "benchmark",
+          "identifier": "bearing-seeds",
+          "version": "1.0.0",
+          "uri": null
+        },
+        "parent_ids": []
+      },
+      "compatibility": {
+        "domain": "bearing",
+        "topology_signature": "component.roller",
+        "comsol": "==6.2.*",
+        "agent_api": "==2.0",
+        "builder_versions": {},
+        "contract_versions": {},
+        "scopes": []
+      },
+      "quality": {
+        "execution_passed": false,
+        "physical_audit_passed": false,
+        "audit_score": 0.0,
+        "unresolved_high_warnings": 0,
+        "adoption_count": 0,
+        "adoption_success_count": 0
+      },
+      "citations": [],
+      "relations": [],
+      "created_at": "2026-12-14T17:59:35.805429Z",
+      "validated_at": null,
+      "schema_version": "1.0"
+    },
+    {
+      "id": "component-thermal_e795b5cedc514ef6989ecb755e3895c7",
+      "layer": "episodic",
+      "type": "observation",
+      "status": "candidate",
+      "summary": "轴承外圈径向导热。3D 全环稳态，定温内外表面，端面隔热。分别积分内外壁有符号热流，对照圆筒导热热阻和净能量平衡。常导热系数，无热源。缺少摩擦发热、润滑、对流及热固耦合，不能预测实际温升。",
+      "content_ref": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/audit.json",
+      "structured": {
+        "case": "thermal",
+        "entry": "models.py:annulus",
+        "parameters": {
+          "E0": "210[GPa]",
+          "nu0": "0.30",
+          "rho0": "7850[kg/m^3]",
+          "ri": "35[mm]",
+          "ro": "40[mm]",
+          "width": "18[mm]",
+          "k0": "46[W/(m*K)]",
+          "Tin": "353.15[K]",
+          "Tout": "313.15[K]"
+        },
+        "checks": {
+          "inner_area_m2": {
+            "actual": 0.003958406689221033,
+            "reference": 0.00395840674352314,
+            "relative_error": 1.3718172638673153e-8,
+            "limit": 0.001,
+            "passed": true
+          },
+          "inner_T_K": {
+            "actual": 353.1500000000197,
+            "reference": 353.15,
+            "relative_error": 5.585350798442697e-14,
+            "limit": 1e-6,
+            "passed": true
+          },
+          "inner_heat_W": {
+            "actual": -1558.3881605338674,
+            "reference": -1558.4282713125185,
+            "relative_error": 0.000025737969073987415,
+            "limit": 0.005,
+            "passed": true
+          },
+          "outer_area_m2": {
+            "actual": 0.0045238933601035375,
+            "reference": 0.004523893421169302,
+            "relative_error": 1.3498497585844783e-8,
+            "limit": 0.001,
+            "passed": true
+          },
+          "outer_T_K": {
+            "actual": 313.1499999999933,
+            "reference": 313.15,
+            "relative_error": 2.1238000979449268e-14,
+            "limit": 1e-6,
+            "passed": true
+          },
+          "outer_heat_W": {
+            "actual": 1558.380230868698,
+            "reference": 1558.4282713125185,
+            "relative_error": 0.00003082621427300109,
+            "limit": 0.005,
+            "passed": true
+          },
+          "energy_balance_W": {
+            "actual": -0.0079296651695131,
+            "reference": 0,
+            "relative_error": 5.088245199013673e-6,
+            "limit": 0.001,
+            "passed": true
+          }
+        },
+        "mesh": {
+          "inner_heat": {
+            "relative_change": 0.00009752946011409858,
+            "limit": 0.002,
+            "passed": true
+          },
+          "outer_heat": {
+            "relative_change": 0.00008578334447650882,
+            "limit": 0.002,
+            "passed": true
+          }
+        },
+        "use": "分别积分内外壁有符号热流，对照圆筒导热热阻和净能量平衡。",
+        "limitations": "常导热系数，无热源。缺少摩擦发热、润滑、对流及热固耦合，不能预测实际温升。",
+        "artifacts": [
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/audit.json",
+            "media_type": null,
+            "sha256": "906831e20e4a847aca6abb6f7dacd1a84383d20708a7386fffc362df957136d9",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/run.py",
+            "media_type": null,
+            "sha256": "45ea2f9a904bd0133100c1789a15fe9d8e03275e89770a2239e2a6f8da12fa77",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/models.py",
+            "media_type": null,
+            "sha256": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+            "source": null
+          },
+          {
+            "uri": "examples/bearing_seeds/audit.py",
+            "media_type": null,
+            "sha256": "45dbd4d49a02f474bec55c8980bff7eee0583eaf198eb8d3ca63df91cc1b97da",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/solve_runtime.json",
+            "media_type": null,
+            "sha256": "629cb2ababc15cdc8e6f4cd38b7c956d3ca3b2128ead7026b74f8a8ba7a1f849",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/solve.log",
+            "media_type": null,
+            "sha256": "35856765cd16bc76d370dc14585e8f02592b521bffd9559743460d67bcedff82",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/reopen_runtime.json",
+            "media_type": null,
+            "sha256": "629cb2ababc15cdc8e6f4cd38b7c956d3ca3b2128ead7026b74f8a8ba7a1f849",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/reopen.log",
+            "media_type": null,
+            "sha256": "97fdb2d504fec0ea72e4f85e7f886fdc57aff591ab8252c14ae52e0aa1b10602",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/coarse/solved.mph",
+            "media_type": null,
+            "sha256": "2ada8479db4ff54951e50e30756bcb4e8307dd78b9a9df0e38522716b1c34ec1",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/coarse/configured.mph",
+            "media_type": null,
+            "sha256": "69b50b6f1e6959c0e4eb965c7db856e06395bec905db42059f305a87ebaf3cd3",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/coarse/field.png",
+            "media_type": null,
+            "sha256": "38fe094b3e3332dafcb60ac103a1e47a8de7f2701f4d8d8fda51b00711a39e8e",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/coarse/measurements.json",
+            "media_type": null,
+            "sha256": "1d36bfb0858933cb20abc4bb398c6b3fb053ba614e6072e6cc4ecce38cba0690",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/coarse/reopened.json",
+            "media_type": null,
+            "sha256": "7366c55c78adf02d74fa5a9c829178d51faa973113927b826a64e08b3893fc1c",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/fine/solved.mph",
+            "media_type": null,
+            "sha256": "f57c9480c4b4d11c5e1224d05f239a923a4f4909ba641aa109041887afa88b74",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/fine/configured.mph",
+            "media_type": null,
+            "sha256": "b70672affec6840892558dc810d98a1e493c2b73455f2ac12f3864ee3f83bc9b",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/fine/field.png",
+            "media_type": null,
+            "sha256": "a02deaa98d9f0fbda7ecd1fe1c645e144d37f73f257a7f92ee9405cf684ace0f",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/fine/measurements.json",
+            "media_type": null,
+            "sha256": "e65dc5f1bb1fb34be5ddab163e7f9bcd1fc0c7f7f041b1112606453277f355f6",
+            "source": null
+          },
+          {
+            "uri": "reports/bearing_seeds/thermal_e795b5cedc514ef6989ecb755e3895c7/fine/reopened.json",
+            "media_type": null,
+            "sha256": "65c615cfd97be67622197a6189d254f81d21fd2c23114dd81ab3a58784b332bf",
+            "source": null
+          }
+        ],
+        "source_hashes": {
+          "models.py": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+          "run.py": "45ea2f9a904bd0133100c1789a15fe9d8e03275e89770a2239e2a6f8da12fa77",
+          "audit.py": "45dbd4d49a02f474bec55c8980bff7eee0583eaf198eb8d3ca63df91cc1b97da"
+        },
+        "promotion_eligible": false,
+        "validation": "component_benchmark"
+      },
+      "provenance": {
+        "run_id": "thermal_e795b5cedc514ef6989ecb755e3895c7",
+        "git_commit": "3eff57266c634c27f8faf26020b6cf1cf013edef",
+        "code_hash": "73ad29319eeb0b7be892bfb6b2b2a2491360fc27f6341110bcd16caf8fe1c84e",
+        "comsol_version": "6.2.0.290",
+        "agent_version": "2.0",
+        "agent_schema": "1.0",
+        "contract_version": "bearing-component-benchmark/1",
+        "producer": {
+          "kind": "benchmark",
+          "identifier": "bearing-seeds",
+          "version": "1.0.0",
+          "uri": null
+        },
+        "parent_ids": []
+      },
+      "compatibility": {
+        "domain": "bearing",
+        "topology_signature": "component.thermal",
+        "comsol": "==6.2.*",
+        "agent_api": "==2.0",
+        "builder_versions": {},
+        "contract_versions": {},
+        "scopes": []
+      },
+      "quality": {
+        "execution_passed": false,
+        "physical_audit_passed": false,
+        "audit_score": 0.0,
+        "unresolved_high_warnings": 0,
+        "adoption_count": 0,
+        "adoption_success_count": 0
+      },
+      "citations": [],
+      "relations": [],
+      "created_at": "2026-12-14T17:59:35.864285Z",
+      "validated_at": null,
+      "schema_version": "1.0"
+    }
+  ],
+  "tombstones": []
+}

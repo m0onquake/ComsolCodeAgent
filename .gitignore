@@ -14,3 +14,4 @@ runtime_smoke/
 build/
 dist/
 *.egg-info/
+/reports/bearing_seeds/
