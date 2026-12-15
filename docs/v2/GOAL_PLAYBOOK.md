@@ -19,7 +19,12 @@
 - 先做最小相关测试；影响求解时再执行必要的新鲜真实 COMSOL gate。
 - 不创建无关新聊天，不向其他聊天发送消息；需要独立新聊天时由用户明确要求。
 
-## 3. 下一切片：真实检索接入
+## 3. 部件模板与分段生成的开发入口
+
+本分支从 [部件开发手册](BEARING_SEED_DEVELOPMENT.md) 的 G0 验收开始，下一个开发目标为 G1。
+使用该手册第 3 节的起始指令。下方整机链路示例供维护现有实现时参考，无需重新实现已接通模块。
+
+### 整机检索任务示例
 
 ~~~text
 继续开发 Bearing Agent V2，按 AGENTS.md、ARCHITECTURE、BEARING_AGENT_ARCHITECTURE_V2、

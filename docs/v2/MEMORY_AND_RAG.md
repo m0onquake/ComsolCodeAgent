@@ -281,3 +281,10 @@ data。输出必须引用实际提供的 record id，未提供引用、缺失引
 生产反馈新增 observation 和 failure_case，经治理进入 candidate，仅作为观察检索。
 严格成功且证据完整才构造 VerifiedCase candidate，自动晋升保持关闭。
 execution_manifest 保存反馈前证据，run_manifest 保存最终写入状态。
+
+## 19. 轴承部件观察库
+
+部件索引作为只读候选库独立检索。生产 Driver 对新建与重建规划最多提供两条不可执行观察，
+校验固定发布摘要、兼容性与本地证据。部件引用不进入整机采用率和反馈库。
+停用、恢复、拒绝原因和版本约束见 [部件设计](BEARING_SEED_ARCHITECTURE.md) 与
+[ADR 0018](adr/0018-component-references.md)。

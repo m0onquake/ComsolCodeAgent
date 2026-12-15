@@ -10,6 +10,8 @@
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | V2 是什么，核心组件如何协作，哪些边界不能破坏？ |
 | [BEARING_AGENT_ARCHITECTURE_V2.md](BEARING_AGENT_ARCHITECTURE_V2.md) | 轴承 Agent 的检索、路由、执行、修复和记忆闭环如何贯通？ |
+| [BEARING_SEED_ARCHITECTURE.md](BEARING_SEED_ARCHITECTURE.md) | 部件基准如何进入规划器，分段生成需要哪些上下游合同？ |
+| [BEARING_SEED_DEVELOPMENT.md](BEARING_SEED_DEVELOPMENT.md) | 如何恢复证据，按 G0–G8 任务卡开发、测试与回退？ |
 | [MODEL_CASES.md](MODEL_CASES.md) / [model_cases.json](model_cases.json) | 首批生成哪些模型，哪些旧案例仍可复核，哪些配置还需重验？ |
 | [EXTENSION_SYSTEM.md](EXTENSION_SYSTEM.md) | Function、MCP、Skill、Hook、规则和确定性路径如何动态增删？ |
 | [TOOLS_MCP_SKILLS.md](TOOLS_MCP_SKILLS.md) | Function、MCP、Skill 的执行与权限边界是什么？ |

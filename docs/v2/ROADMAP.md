@@ -93,3 +93,11 @@ Observation 和一条 FailureCase，无 VerifiedCase 晋升。三组几何已具
 一个切片完成后更新实际集成状态、可复现入口、仍未支持的范围和下一切片。
 证据被删除或版本不兼容时标记不可复核；不得继续用它晋升记忆或宣称当前物理支持。
 工程预览与严格验证的边界见 [TEST_AND_ACCEPTANCE.md](TEST_AND_ACCEPTANCE.md)。
+
+## 5. 部件模板与受控分段生成
+
+2026-12-15 通过 [ADR 0018](adr/0018-component-references.md) 增加只读部件参考。
+G0 接通 V2 Driver、证据过滤和 Planner 独立引用。已用历史真实部件证据和模拟响应验证
+plan_only，不据此声明真实模型调用或新一轮整机通过。按 [开发手册](BEARING_SEED_DEVELOPMENT.md)
+从 G1 需求覆盖开始，G2–G4 只读上下文与局部提案，G5 才评估隔离执行，G6–G8 验证物理、
+修复与配对效果。整机收敛修复的实算步骤仍按 [不收敛复盘](CONVERGENCE_REVIEW_20261214.md) 执行。

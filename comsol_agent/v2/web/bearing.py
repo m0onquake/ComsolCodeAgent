@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import subprocess
@@ -34,6 +35,9 @@ from comsol_agent.v2.domains.bearing.retrieval import (
     LocalMemoryReferences,
     retrieve_bearing_context,
 )
+from comsol_agent.v2.domains.bearing.seed_context import INDEX as SEED_INDEX
+from comsol_agent.v2.domains.bearing.seed_context import ROOT as SEED_ROOT
+from comsol_agent.v2.domains.bearing.seed_context import component_context
 from comsol_agent.v2.extensions import (
     CompatibilityPolicy,
     ExtensionLoader,
@@ -96,6 +100,7 @@ class BearingV2Driver:
         acceptance_mode: BearingAcceptanceMode | str = (BearingAcceptanceMode.ENGINEERING_PREVIEW),
         preview_policy: EngineeringStressPolicy | dict[str, Any] | None = None,
         memory_path: Path | str | None = None,
+        seed_root: Path | None = SEED_ROOT,
         initialize_contact: bool = False,
     ) -> None:
         self.output_root = Path(output_root).resolve()
@@ -107,6 +112,13 @@ class BearingV2Driver:
             Path(memory_path).resolve() if memory_path else self.output_root / "memory.json"
         )
         self.initialize_contact = initialize_contact
+        self.seed_root = seed_root
+        if any(
+            self.memory_path == (root / SEED_INDEX).resolve()
+            for root in (SEED_ROOT, self.seed_root)
+            if root is not None
+        ):
+            raise ValueError("the component index cannot be a writable feedback store")
         self.acceptance_mode = BearingAcceptanceMode(acceptance_mode)
         self.preview_policy = EngineeringStressPolicy.model_validate(preview_policy or {})
 
@@ -117,11 +129,14 @@ class BearingV2Driver:
         emit: Emit,
     ) -> TurnResult:
         parsed = None
+        retrieval_trace = None
 
         async def capture(kind, phase, status, source, message, data):
-            nonlocal parsed
+            nonlocal parsed, retrieval_trace
             if kind == V2EventKind.SPECIFICATION and "specification" in data:
                 parsed = data["specification"]
+            if kind == V2EventKind.RETRIEVAL:
+                retrieval_trace = {"kind": "retrieval", **data}
             return await emit(kind, phase, status, source, message, data)
 
         try:
@@ -153,6 +168,8 @@ class BearingV2Driver:
                             ],
                         ),
                     )
+                    if retrieval_trace:
+                        manifest.trace_events.append(retrieval_trace)
                     root.mkdir(parents=True, exist_ok=True)
                     path = root / "execution_manifest.json"
                     path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
@@ -262,14 +279,27 @@ class BearingV2Driver:
             references=LocalMemoryReferences(Path(__file__).resolve().parents[3], self.output_root),
         )
         context = retrieval.context
+        components = await asyncio.to_thread(
+            component_context,
+            self.seed_root,
+            request.requirement,
+            specification,
+            current,
+            compatibility,
+        )
+        retrieval_data = {
+            **retrieval.model_dump(mode="json"),
+            "components": components.model_dump(mode="json"),
+        }
         await emit(
             V2EventKind.RETRIEVAL,
             "retrieve",
             "passed",
             "v2.memory",
             f"Hybrid retrieval completed: {len(retrieval.result.hits)} hits, "
-            f"{len(retrieval.result.rejected)} rejected.",
-            retrieval.model_dump(mode="json"),
+            f"{len(retrieval.result.rejected)} rejected. "
+            f"Component references: {len(components.items)}.",
+            retrieval_data,
         )
         goal = GoalSpec(
             objective="Build and evaluate the requested cylindrical roller bearing",
@@ -395,6 +425,7 @@ class BearingV2Driver:
                     registry_snapshot=snapshot,
                     budget={"max_solves": 3, "max_llm_full_model_rewrites": 0},
                     context_pack=context,
+                    components=components,
                 )
                 await self._emit_model_budget(emit, planner.model_response.model_dump(mode="json"))
                 await emit(
@@ -412,6 +443,7 @@ class BearingV2Driver:
                         ),
                         "plan": planner.plan.model_dump(mode="json"),
                         "cited_context_ids": planner.cited_context_ids,
+                        "cited_component_ids": planner.cited_component_ids,
                         "llm_full_model_rewrite": False,
                     },
                 )
@@ -452,7 +484,13 @@ class BearingV2Driver:
                         ).strip(),
                     }
                 )
-                for filename in ("builder.py", "workflow.py", "memory_feedback.py"):
+                for filename in (
+                    "builder.py",
+                    "workflow.py",
+                    "memory_feedback.py",
+                    "planner.py",
+                    "seed_context.py",
+                ):
                     source = Path(__file__).resolve().parents[1] / "domains" / "bearing" / filename
                     with source.open("rb") as stream:
                         manifest.code_hashes[str(source)] = hashlib.file_digest(
@@ -474,9 +512,7 @@ class BearingV2Driver:
                         "executed_actions": [r.action.action_id for r in manifest.action_records],
                     }
                 )
-                manifest.trace_events.append(
-                    {"kind": "retrieval", **retrieval.model_dump(mode="json")}
-                )
+                manifest.trace_events.append({"kind": "retrieval", **retrieval_data})
                 manifest.retrievals.extend(item.source for item in context.observations)
                 snapshot_budget = budget.snapshot()
                 outcome = RetrievalOutcome(
@@ -497,6 +533,7 @@ class BearingV2Driver:
                     {
                         "kind": "retrieval_outcome",
                         "data": outcome.model_dump(mode="json"),
+                        "cited_component_ids": planner.cited_component_ids,
                     }
                 )
                 evidence_root = self.output_root / request.session_id / request.turn_id

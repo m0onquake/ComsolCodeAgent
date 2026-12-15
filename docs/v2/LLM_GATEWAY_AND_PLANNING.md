@@ -46,9 +46,10 @@ Auditor 的 ID/version/kind/capability；`RegistryToolExecutor` 与轴承工作�
 Context Pack 在 Prompt 中明确标记为 untrusted quoted data。RAG 引用可追溯，但不变成执行权限
 或物理真理。
 
-生产接入是当前优先工作：用实际规格查询替代固定上下文，并通过同一 Driver 接通路由、DAG、
-执行和记忆反馈。独立检索组件或名为 retrieve 的事件不能证明生产集成已完成；
-首个可运行链路与后续模型交付见 [ROADMAP.md](ROADMAP.md)。
+V2 Driver 同时提供独立部件观察。Planner Prompt 1.2.0 和输出 schema 1.1 使用
+`component_references_untrusted` 与可选 `cited_component_ids`。部件引用须唯一且来自本轮，
+不能替代整机 Context Pack 的必选引用。没有部件命中时其引用数组只能为空。角色、预算、
+运行记录与执行边界见 [部件设计](BEARING_SEED_ARCHITECTURE.md)。
 
 ## 5. 受限 LLM Repair
 
